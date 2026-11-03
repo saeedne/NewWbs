@@ -1,0 +1,32 @@
+{% extends 'layout.html' %}
+{% block title %}فهرست متعاملین{% endblock %}
+{% block content %}
+<section class="max-w-7xl mx-auto space-y-6">
+  <header class="flex flex-wrap items-start justify-between gap-3"><div><h1 class="text-2xl font-bold">فهرست متعاملین</h1><p class="text-gray-600 mt-1">فهرست میان پروژه‌ها مشترک است؛ کارفرمایان و پروژه‌هایشان بر اساس سطح دسترسی شما نمایش داده می‌شوند.</p></div><a href="{{ url_for('select_project') }}" class="rounded-lg bg-slate-700 px-4 py-2 text-sm font-semibold text-white">بازگشت به انتخاب پروژه</a></header>
+  <form action="{{ url_for('parties_directory') }}" method="post" class="bg-white rounded-xl shadow p-5 space-y-4">
+    <h2 class="font-bold">ثبت متعامل جدید</h2>
+    <div class="grid md:grid-cols-3 gap-3">
+      <input name="name" required maxlength="180" placeholder="نام شخص یا شرکت" class="border rounded-lg p-2">
+      <select name="party_type" class="border rounded-lg p-2">{% for value,label in party_types %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+      <label class="text-sm text-gray-700 md:col-span-3">پروژه‌های مرتبط با کارفرما (برای نوع «کارفرما» حداقل یک پروژه انتخاب کنید)
+        <select name="project_ids" multiple size="3" class="mt-1 w-full border rounded-lg p-2">{% for project in project_choices %}<option value="{{ project.id }}">{{ project.name }}</option>{% endfor %}</select>
+      </label>
+      <input name="specialties" maxlength="300" placeholder="تخصص‌ها / نقش‌ها؛ مانند طراح، محاسب، جوشکار" class="border rounded-lg p-2 md:col-span-2">
+      <input name="national_id" maxlength="40" placeholder="کد ملی / شناسه ملی" class="border rounded-lg p-2">
+      <input name="phone" maxlength="50" placeholder="تلفن" class="border rounded-lg p-2">
+      <input name="email" type="email" maxlength="160" placeholder="ایمیل" class="border rounded-lg p-2">
+      <input name="address" maxlength="300" placeholder="نشانی" class="border rounded-lg p-2">
+      <input name="notes" maxlength="500" placeholder="توضیحات" class="border rounded-lg p-2 md:col-span-2">
+    </div>
+    <input type="hidden" name="is_active" value="1">
+    <button class="bg-indigo-600 text-white px-5 py-2 rounded-lg">ثبت متعامل جدید</button>
+  </form>
+  <div class="bg-white rounded-xl shadow overflow-x-auto">
+    <table class="min-w-full text-sm"><thead class="bg-gray-50"><tr><th class="p-3 text-right">نام</th><th class="p-3 text-right">نوع</th><th class="p-3 text-right">پروژه‌های کارفرما</th><th class="p-3 text-right">شناسه</th><th class="p-3 text-right">تلفن</th><th class="p-3 text-right">وضعیت</th><th class="p-3 text-right">عملیات</th></tr></thead><tbody>
+      {% for party in parties %}<tr class="border-t align-top"><td class="p-3">{{ party.name }}<div class="text-gray-500">{{ party.email or '' }}</div></td><td class="p-3">{{ dict(party_types).get(party.display_party_type, 'سایر') }}{% if party.specialties %}<div class="text-gray-500">{{ party.specialties }}</div>{% endif %}</td><td class="p-3">{% if party.is_employer %}{{ party.employer_projects|join('، ') if party.employer_projects else '—' }}{% else %}—{% endif %}</td><td class="p-3">{{ party.national_id or '—' }}</td><td class="p-3">{{ party.phone or '—' }}</td><td class="p-3">{{ 'فعال' if party.is_active else 'غیرفعال' }}</td><td class="p-3">{% if can_permission('parties.edit') or can_permission('parties.delete') %}<details><summary class="cursor-pointer text-indigo-700">عملیات</summary>{% if can_permission('parties.edit') %}<form action="{{ url_for('parties_directory') }}" method="post" class="mt-2 grid gap-2 min-w-64"><input type="hidden" name="party_id" value="{{ party.id }}"><input name="name" required value="{{ party.name }}" class="border rounded p-2"><select name="party_type" class="border rounded p-2">{% for value,label in party_types %}<option value="{{ value }}" {% if value == party.display_party_type %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><label class="text-xs">پروژه‌های مرتبط (برای کارفرما)<select name="project_ids" multiple size="3" class="w-full border rounded p-2 mt-1">{% for project in project_choices %}<option value="{{ project.id }}" {% if project.id in party.employer_project_ids %}selected{% endif %}>{{ project.name }}</option>{% endfor %}</select></label><input name="specialties" value="{{ party.specialties or '' }}" placeholder="تخصص‌ها / نقش‌ها" class="border rounded p-2"><input name="national_id" value="{{ party.national_id or '' }}" placeholder="کد ملی / شناسه ملی" class="border rounded p-2"><input name="phone" value="{{ party.phone or '' }}" placeholder="تلفن" class="border rounded p-2"><input name="email" type="email" value="{{ party.email or '' }}" placeholder="ایمیل" class="border rounded p-2"><input name="address" value="{{ party.address or '' }}" placeholder="نشانی" class="border rounded p-2"><textarea name="notes" placeholder="توضیحات" class="border rounded p-2">{{ party.notes or '' }}</textarea><label><input type="checkbox" name="is_active" value="1" {% if party.is_active %}checked{% endif %}> فعال</label><button class="bg-gray-800 text-white rounded p-2">ذخیره تغییرات</button></form>{% endif %}{% if can_permission('parties.delete') %}<form action="{{ url_for('parties_directory') }}" method="post" class="mt-2" onsubmit="return confirm('این متعامل حذف شود؟ سوابق ثبت‌شده در پروژه‌ها باقی می‌مانند.')"><input type="hidden" name="party_id" value="{{ party.id }}"><input type="hidden" name="action" value="delete"><button class="w-full rounded bg-red-600 p-2 text-white">حذف متعامل</button></form>{% endif %}</details>{% else %}—{% endif %}</td></tr>
+      {% else %}<tr><td colspan="7" class="p-5 text-center text-gray-500">هنوز متعاملی ثبت نشده است.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</section>
+{% endblock %}
+

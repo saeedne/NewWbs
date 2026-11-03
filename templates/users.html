@@ -1,0 +1,176 @@
+{% extends "layout.html" %}
+
+{% block title %}مدیریت کاربران{% endblock %}
+
+{% block head_extra %}
+<style>
+    .modal { display:none; position:fixed; inset:0; z-index:1000; background:rgba(0,0,0,.4); align-items:center; justify-content:center; }
+    .modal-content { width:90%; max-width:600px; padding:20px; background:#fff; border-radius:10px; position:relative; }
+    .close-button { float:right; font-size:28px; cursor:pointer; color:#888; }
+</style>
+{% endblock %}
+
+{% block content %}
+<header class="text-center mb-6">
+    <h1 class="text-2xl sm:text-3xl font-bold text-gray-800">مدیریت کاربران</h1>
+    <p class="text-gray-500 text-sm">افزودن، ویرایش کاربران و تعیین پروژه و نقش دسترسی</p>
+    {% if can_manage_roles %}<a href="{{ url_for('roles') }}" class="inline-block mt-3 text-purple-700 hover:underline">مدیریت نقش‌ها و دسترسی‌ها</a>{% endif %}
+</header>
+
+<section>
+    {% if project_choices %}
+    {% if can_permission('users.create') %}
+    <div class="bg-gray-50 p-4 rounded-lg shadow-inner mb-6">
+        <h2 class="text-xl font-bold text-gray-800 mb-3">افزودن کاربر جدید</h2>
+        <p class="text-sm text-gray-600 mb-3">برای هر کاربر پروژه و نقش‌های دسترسی را انتخاب کنید. فقط حساب admin دسترسی سراسری دارد.</p>
+        <form action="/add_user" method="post" class="space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <input type="text" name="username" placeholder="نام کاربری" required class="w-full p-2 rounded-md border border-gray-300 text-sm">
+                <input type="text" name="name" placeholder="نام" required class="w-full p-2 rounded-md border border-gray-300 text-sm">
+                <input type="password" name="password" placeholder="رمز عبور" required class="w-full p-2 rounded-md border border-gray-300 text-sm">
+            </div>
+            <div class="rounded border p-3">
+                <p class="text-sm font-semibold mb-2">پروژه‌های کاربر</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {% for project in project_choices %}
+                    <label class="flex gap-2 items-center text-sm"><input type="checkbox" name="project_ids" value="{{ project.id }}" {% if project.id == session.get('active_project_id') %}checked{% endif %}><span>{{ project.name }}</span></label>
+                    {% endfor %}
+                </div>
+            </div>
+            {% if can_assign_roles %}
+            <div class="rounded border p-3">
+                <p class="text-sm font-semibold mb-2">نقش‌های دسترسی (امکان انتخاب چند نقش)</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {% for role_item in available_roles %}
+                    <label class="flex gap-2 items-center text-sm"><input type="checkbox" name="role_ids" value="{{ role_item.id }}"><span>{{ role_item.name }}</span></label>
+                    {% else %}<span class="text-sm text-gray-500">هنوز نقشی ساخته نشده است.</span>{% endfor %}
+                </div>
+            </div>
+            {% endif %}
+            <button type="submit" class="w-full bg-blue-600 text-white font-semibold py-2 rounded-lg hover:bg-blue-700 text-sm">افزودن کاربر</button>
+        </form>
+    </div>
+    {% endif %}
+
+    <div class="bg-white rounded-xl overflow-hidden shadow-2xl border border-gray-200">
+        <div class="overflow-x-auto">
+            <table class="min-w-full">
+                <thead class="bg-gray-50"><tr>
+                    <th class="px-6 py-3 text-right text-sm text-gray-500">نام</th>
+                    <th class="px-6 py-3 text-right text-sm text-gray-500">نام کاربری</th>
+                    <th class="px-6 py-3 text-right text-sm text-gray-500">نقش‌های دسترسی</th>
+                    <th class="px-6 py-3 text-right text-sm text-gray-500">عملیات</th>
+                </tr></thead>
+                <tbody class="bg-white divide-y divide-gray-200">
+                    {% for user in users %}
+                    {% if session['user']['username'] == 'admin' or user.username != 'admin' %}
+                    <tr class="hover:bg-gray-100" data-username="{{ user.username }}">
+                        <td class="px-6 py-4 text-sm font-medium text-gray-900">{{ user.name }}</td>
+                        <td class="px-6 py-4 text-sm text-gray-500">{{ user.username }}</td>
+                        <td class="px-6 py-4 text-sm">{% if user.username == 'admin' %}مدیر سیستم — همهٔ دسترسی‌ها{% else %}{{ user.acl_role_names|join('، ') if user.acl_role_names else 'بدون نقش' }}{% endif %}</td>
+                        <td class="px-6 py-4 text-sm flex gap-3">
+                            {% if can_permission('users.logs.view') %}
+                            <button onclick="showUserLogModal('{{ user.username }}')" class="text-blue-600 hover:text-blue-900">گزارش</button>
+                            {% endif %}
+                            {% if user.username != 'admin' and can_permission('users.edit') %}
+                            <button type="button" class="edit-user-button text-indigo-600 hover:text-indigo-900"
+                                    data-username="{{ user.username }}" data-name="{{ user.name }}"
+                                    data-project-ids="{{ user.project_ids|join(',') }}"
+                                    data-role-ids="{{ user.role_ids|join(',') }}">ویرایش</button>
+                            {% endif %}
+                            {% if user.username != 'admin' and can_permission('users.delete') %}
+                            <form action="/delete_user" method="post" onsubmit="return confirm('آیا از حذف کاربر {{ user.name }} مطمئن هستید؟');">
+                                <input type="hidden" name="username" value="{{ user.username }}">
+                                <button type="submit" class="text-red-600 hover:text-red-900">حذف</button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endif %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% else %}
+    <div class="bg-amber-50 text-amber-800 p-4 rounded-lg">برای افزودن کاربران، ابتدا پروژه را در صفحهٔ قراردادهای اصلی ثبت کنید.</div>
+    {% endif %}
+</section>
+
+<div id="editModal" class="modal"><div class="modal-content">
+    <span class="close-button" onclick="closeModal('editModal')">&times;</span>
+    <h2 class="text-xl font-bold mb-4">ویرایش کاربر</h2>
+    <form action="/edit_user" method="post" class="space-y-3">
+        <input type="hidden" name="username" id="edit_username">
+        <input type="text" id="display_username" disabled class="w-full p-2 border rounded bg-gray-100">
+        <input type="text" id="edit_name" name="name" required class="w-full p-2 border rounded" placeholder="نام">
+        <input type="password" id="edit_password" name="password" class="w-full p-2 border rounded" placeholder="رمز عبور جدید (اختیاری)">
+        <div id="edit-project-assignment" class="rounded border p-3">
+            <p class="text-sm font-semibold mb-2">پروژه‌های کاربر</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {% for project in project_choices %}
+                <label class="flex gap-2 items-center text-sm"><input type="checkbox" name="project_ids" value="{{ project.id }}"><span>{{ project.name }}</span></label>
+                {% endfor %}
+            </div>
+        </div>
+        {% if can_assign_roles %}
+        <div class="rounded border p-3">
+            <p class="text-sm font-semibold mb-2">نقش‌های دسترسی (امکان انتخاب چند نقش)</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {% for role_item in available_roles %}
+                <label class="flex gap-2 items-center text-sm"><input type="checkbox" name="role_ids" value="{{ role_item.id }}"><span>{{ role_item.name }}</span></label>
+                {% else %}<span class="text-sm text-gray-500">هنوز نقشی ساخته نشده است.</span>{% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        <div class="flex justify-end gap-3"><button class="bg-green-600 text-white py-2 px-4 rounded">ذخیره</button><button type="button" onclick="closeModal('editModal')" class="bg-gray-400 text-white py-2 px-4 rounded">انصراف</button></div>
+    </form>
+</div></div>
+
+<div id="userLogModal" class="modal"><div class="modal-content">
+    <span class="close-button" onclick="closeModal('userLogModal')">&times;</span>
+    <h2 class="text-xl font-bold mb-4">گزارش فعالیت‌ها</h2>
+    <div id="user-log-content"></div>
+    <div class="flex justify-end mt-4"><button onclick="closeModal('userLogModal')" class="bg-gray-400 text-white py-2 px-4 rounded">بستن</button></div>
+</div></div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+function showModal(id) { document.getElementById(id).style.display = 'flex'; }
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+function showEditModal(username, name, projectIds, roleIds) {
+    document.getElementById('edit_username').value = username;
+    document.getElementById('display_username').value = username;
+    document.getElementById('edit_name').value = name;
+    document.getElementById('edit_password').value = '';
+    const projectSet = new Set(projectIds);
+    document.querySelectorAll('#edit-project-assignment input[name="project_ids"]').forEach(box => {
+        box.checked = projectSet.has(box.value);
+    });
+    const roleSet = new Set(roleIds.map(String));
+    document.querySelectorAll('#editModal input[name="role_ids"]').forEach(box => {
+        box.checked = roleSet.has(box.value);
+    });
+    showModal('editModal');
+}
+document.querySelectorAll('.edit-user-button').forEach(button => {
+    button.addEventListener('click', () => showEditModal(
+        button.dataset.username, button.dataset.name,
+        (button.dataset.projectIds || '').split(',').filter(Boolean),
+        (button.dataset.roleIds || '').split(',').filter(Boolean)
+    ));
+});
+async function showUserLogModal(username) {
+    const content = document.getElementById('user-log-content');
+    content.textContent = 'در حال بارگذاری…';
+    const response = await fetch(`/get_user_logs/${encodeURIComponent(username)}`);
+    if (!response.ok) { content.textContent = 'امکان دریافت گزارش وجود ندارد.'; showModal('userLogModal'); return; }
+    const logs = await response.json();
+    if (!logs.length) { content.textContent = 'گزارشی یافت نشد.'; showModal('userLogModal'); return; }
+    content.innerHTML = `<table class="w-full text-sm"><thead><tr><th class="text-right">زمان</th><th class="text-right">عملیات</th><th class="text-right">جزئیات</th></tr></thead><tbody>${logs.map(log => `<tr class="border-t"><td class="py-2">${log.timestamp_fa}</td><td>${log.action}</td><td>${log.details || '---'}</td></tr>`).join('')}</tbody></table>`;
+    showModal('userLogModal');
+}
+window.addEventListener('click', event => document.querySelectorAll('.modal').forEach(modal => { if (event.target === modal) closeModal(modal.id); }));
+</script>
+{% endblock %}

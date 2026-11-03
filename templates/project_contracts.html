@@ -1,0 +1,82 @@
+{% extends 'layout.html' %}
+{% block title %}قراردادهای اصلی پروژه{% endblock %}
+{% block content %}
+<section class="max-w-7xl mx-auto space-y-6">
+  <header><h1 class="text-2xl font-bold">قراردادهای اصلی پروژه</h1><p class="text-gray-600 mt-1">مشخصات پروژه، کارفرما، نوع قرارداد، برآورد و سهم مدیر پیمان را از این بخش مدیریت کنید.</p></header>
+  <form method="get" class="bg-white rounded-xl shadow p-4 flex flex-wrap items-end gap-3">
+    <label class="text-sm">پروژه<select name="project_id" onchange="this.form.submit()" class="block border rounded-lg p-2 min-w-64">{% for project in project_choices %}<option value="{{ project.id }}" {% if project.id == project_id %}selected{% endif %}>{{ project.name }}</option>{% endfor %}</select></label>
+    {% if can_permission('projects.create') and can_permission('contracts.create') %}<span class="text-sm text-gray-600">پروژهٔ جدید را از فرم پایین همین صفحه اضافه کنید.</span>{% endif %}
+    {% if can_permission('projects.export') and can_permission('projects.delete') and not current_project.deletion_token %}<form action="{{ url_for('begin_project_export', project_id=project_id) }}" method="post" onsubmit="return confirm('ابتدا خروجی این پروژه ساخته می‌شود و سپس امکان حذف آن فراهم خواهد شد. ادامه می‌دهید؟');"><button class="bg-red-50 text-red-700 border border-red-200 rounded-lg px-3 py-2">خروجی و حذف پروژه</button></form>{% elif can_permission('projects.delete') and current_project.deletion_token %}<form action="{{ url_for('cancel_project_export_route', project_id=project_id) }}" method="post"><button class="bg-amber-100 text-amber-800 rounded-lg px-3 py-2">لغو فرایند خروجی/حذف</button></form>{% endif %}
+  </form>
+  {% if can_permission('projects.create') and can_permission('contracts.create') %}
+  <details class="bg-white rounded-xl shadow p-5"><summary class="font-bold cursor-pointer">ثبت پروژهٔ جدید</summary>
+    <form method="post" class="mt-4 grid md:grid-cols-3 gap-3"><input type="hidden" name="action" value="create_project">
+      <input name="name" required maxlength="100" placeholder="نام پروژه" class="border rounded-lg p-2">
+      <input name="employer_name" maxlength="180" placeholder="نام کارفرما" class="border rounded-lg p-2">
+      <label class="text-sm">تاریخ شروع (شمسی)<input data-jalali-datepicker name="start_date" autocomplete="off" placeholder="۱۴۰۵/۰۱/۰۱" class="border rounded-lg p-2 w-full"></label>
+      <label class="text-sm">مدت قرارداد (ماه)<input name="contract_duration_months" type="number" min="0" class="border rounded-lg p-2 w-full"></label>
+      <label class="text-sm">مبلغ برآورد (ریال)<input name="estimate_amount" type="number" min="0" step="0.01" class="border rounded-lg p-2 w-full"></label>
+      <label class="text-sm">درصد مدیر پیمان<input name="manager_percentage" type="number" min="0" max="100" step="0.01" value="10" required class="border rounded-lg p-2 w-full"></label>
+      <button class="md:col-span-3 bg-indigo-600 text-white px-5 py-2 rounded-lg">ساخت پروژه و رفتن به قرارداد اصلی</button>
+    </form>
+  </details>{% endif %}
+  {% if editing and can_permission('contracts.edit') or not editing and not contracts and can_permission('contracts.create') %}
+  <form action="{{ url_for('project_contracts') }}" method="post" class="bg-white rounded-xl shadow p-5 space-y-4">
+    <input type="hidden" name="project_id" value="{{ project_id }}"><h2 class="font-bold">{{ 'ویرایش مشخصات پروژه و قرارداد اصلی' if editing else 'ثبت قرارداد اصلی' }}</h2>
+    {% if editing %}<input type="hidden" name="contract_id" value="{{ editing.id }}">{% endif %}
+    <div class="grid md:grid-cols-3 gap-3">
+      <label class="text-sm">نام پروژه / موضوع قرارداد<input name="subject" required maxlength="240" value="{{ editing.subject if editing else current_project.name }}" placeholder="نام پروژه / موضوع قرارداد" class="mt-1 border rounded-lg p-2 w-full"></label>
+      <label class="text-sm">شماره قرارداد<input name="contract_no" maxlength="100" value="{{ editing.contract_no or '' if editing else '' }}" placeholder="مثلاً ۱۴۰۵/۱۲" class="mt-1 border rounded-lg p-2 w-full"></label>
+      <label class="text-sm">نوع قرارداد<select name="contract_type" class="mt-1 border rounded-lg p-2 w-full">{% for value,label in contract_types %}<option value="{{ value }}" {% if editing and editing.contract_type == value or not editing and value == 'lump_sum' %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label class="text-sm">انتخاب کارفرما از فهرست متعاملین<select name="employer_party_id" class="mt-1 border rounded-lg p-2 w-full"><option value="">انتخاب کارفرما از متعاملین</option>{% for party in parties %}<option value="{{ party.id }}" {% if editing and editing.employer_party_id == party.id %}selected{% endif %}>{{ party.name }}</option>{% endfor %}</select></label>
+      <label class="text-sm">نام کارفرما (اگر در فهرست نیست)<input name="employer_name" maxlength="180" value="{{ editing.employer_name or '' if editing else current_project.employer_name or '' }}" placeholder="نام کارفرما (اگر در فهرست نیست)" class="mt-1 border rounded-lg p-2 w-full"></label>
+      <label class="text-sm">مبلغ قرارداد (ریال)<input name="amount" type="text" inputmode="decimal" data-money-format value="{{ editing.amount if editing and editing.amount is not none else '' }}" placeholder="مثلاً ۱۲۵,۰۰۰,۰۰۰ ریال" class="mt-1 border rounded-lg p-2 w-full"></label>
+      <label class="text-sm">مبلغ برآورد (ریال)<input name="estimate_amount" type="text" inputmode="decimal" data-money-format value="{{ editing.estimate_amount if editing and editing.estimate_amount is not none else current_project.estimate_amount or '' }}" placeholder="مثلاً ۱۲۵,۰۰۰,۰۰۰ ریال" class="mt-1 border rounded-lg p-2 w-full"></label>
+      <label class="text-sm">درصد مدیر پیمان<input name="manager_percentage" type="number" min="0" max="100" step="0.01" required value="{{ editing.manager_percentage if editing and editing.manager_percentage is not none else current_project.manager_percentage }}" placeholder="درصد مدیر پیمان" class="mt-1 border rounded-lg p-2 w-full"></label>
+      <label class="text-sm">مدت قرارداد (ماه)<input name="contract_duration_months" type="number" min="0" value="{{ editing.contract_duration_months if editing and editing.contract_duration_months is not none else current_project.contract_duration_months or '' }}" placeholder="مدت قرارداد (ماه)" class="mt-1 border rounded-lg p-2 w-full"></label>
+      <label class="text-sm">تاریخ شروع (شمسی)<input data-jalali-datepicker name="start_date" autocomplete="off" value="{{ editing.start_date_jalali if editing else '' }}" placeholder="۱۴۰۵/۰۱/۰۱" class="border rounded-lg p-2 w-full"></label>
+      <label class="text-sm">تاریخ پایان (شمسی)<input data-jalali-datepicker name="end_date" autocomplete="off" value="{{ editing.end_date_jalali if editing else '' }}" placeholder="۱۴۰۵/۱۲/۲۹" class="border rounded-lg p-2 w-full"></label>
+      <label class="text-sm">درصد کسور حسن انجام کار<input name="retention_percent" type="number" min="0" max="100" step="0.01" value="{{ editing.retention_percent if editing else '0' }}" placeholder="درصد کسور حسن انجام کار" class="mt-1 border rounded-lg p-2 w-full"></label>
+      <label class="text-sm">وضعیت قرارداد<select name="status" class="mt-1 border rounded-lg p-2 w-full">{% for value,label in contract_statuses %}<option value="{{ value }}" {% if editing and editing.status == value or not editing and value == 'active' %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label class="text-sm md:col-span-2">شرایط پرداخت<textarea name="payment_terms" placeholder="شرایط پرداخت" class="mt-1 border rounded-lg p-2 w-full">{{ editing.payment_terms or '' if editing else '' }}</textarea></label>
+      <label class="text-sm md:col-span-3">توضیحات<textarea name="notes" placeholder="توضیحات تکمیلی قرارداد" class="mt-1 border rounded-lg p-2 w-full">{{ editing.notes or '' if editing else '' }}</textarea></label>
+    </div>
+    <button class="bg-indigo-600 text-white px-5 py-2 rounded-lg">ذخیرهٔ پروژه و قرارداد</button>{% if editing %}<a href="{{ url_for('project_contracts', project_id=project_id) }}" class="inline-block px-4 py-2">انصراف</a>{% endif %}
+  </form>{% endif %}
+  <div class="bg-white rounded-xl shadow overflow-x-auto"><table class="min-w-full text-sm"><thead class="bg-gray-50"><tr><th class="p-3 text-right">شماره / پروژه</th><th class="p-3 text-right">کارفرما</th><th class="p-3 text-right">نوع</th><th class="p-3 text-right">مبلغ قرارداد</th><th class="p-3 text-right">برآورد</th><th class="p-3 text-right">مدت</th><th class="p-3 text-right">سهم مدیر</th><th class="p-3 text-right">عملیات</th></tr></thead><tbody>
+    {% for item in contracts %}<tr class="border-t"><td class="p-3">{{ item.contract_no or '—' }}<div class="text-gray-500">{{ item.subject }}</div></td><td class="p-3">{{ item.employer_name or '—' }}</td><td class="p-3">{{ dict(contract_types).get(item.contract_type, item.contract_type) }}</td><td class="p-3">{{ '{:,.0f}'.format(item.amount) if item.amount is not none else '—' }}</td><td class="p-3">{{ '{:,.0f}'.format(item.estimate_amount) if item.estimate_amount is not none else '—' }}</td><td class="p-3">{{ item.contract_duration_months if item.contract_duration_months is not none else '—' }} ماه</td><td class="p-3">{{ item.manager_percentage if item.manager_percentage is not none else '—' }}٪</td><td class="p-3">{% if can_permission('contracts.edit') %}<a class="text-indigo-700" href="{{ url_for('project_contracts', project_id=project_id, edit=item.id) }}">ویرایش</a>{% endif %}</td></tr>{% else %}<tr><td colspan="8" class="p-5 text-center text-gray-500">برای این پروژه قرارداد اصلی ثبت نشده است.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const digitMap = {'۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9','٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9'};
+  const normalize = value => (value || '').replace(/[۰-۹٠-٩]/g, d => digitMap[d]).replace(/[٬،,\s]/g, '').replace(/٫/g, '.').replace(/[^0-9.]/g, '').replace(/\.(?=.*\.)/g, '');
+  const format = value => {
+    const clean = normalize(value);
+    if (!clean) return '';
+    const parts = clean.split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return parts.join('.');
+  };
+  document.querySelectorAll('[data-money-format]').forEach(input => {
+    input.value = format(input.value);
+    input.addEventListener('input', () => {
+      const before = input.value.slice(0, input.selectionStart || 0);
+      const digitsBefore = normalize(before).length;
+      const formatted = format(input.value);
+      input.value = formatted;
+      let pos = 0, digits = 0;
+      while (pos < formatted.length && digits < digitsBefore) {
+        if (/\d/.test(formatted[pos])) digits++;
+        pos++;
+      }
+      input.setSelectionRange(pos, pos);
+    });
+    input.form?.addEventListener('submit', () => { input.value = normalize(input.value); });
+  });
+});
+</script>
+{% endblock %}

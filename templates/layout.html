@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#4f46e5">
+    <link rel="manifest" href="/static/manifest.json">
+    <link rel="apple-touch-icon" href="/static/images/icons/icon-192.png">
+    <title>{% block title %}{% endblock %}</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="/static/tailwind.js"></script>
+    <!-- jQuery -->
+    <script src="/static/jquery.min.js"></script>
+    <!-- KamaDatepicker CSS -->
+    <link rel="stylesheet" href="/static/kamadatepicker.min.css">
+    <!-- KamaDatepicker JS -->
+    <script src="/static/kamadatepicker.min.js"></script>
+    <!-- Custom Styles -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        table {
+            border-collapse: separate;
+            border-spacing: 0 10px; /* Space between rows */
+        }
+        .edit-form-row {
+            background-color: #e2e8f0;
+        }
+        /* Style for the log table row */
+        .log-row {
+            background-color: #e2e8f0;
+        }
+        .message-box {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+            padding: 15px 25px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            animation: fadein 0.5s, fadeout 0.5s 2.5s;
+        }
+        .message-box.success {
+            background-color: #4CAF50;
+            color: white;
+        }
+        .message-box.error {
+            background-color: #f44336;
+            color: white;
+        }
+        @keyframes fadein {
+            from {
+                top: 0;
+                opacity: 0;
+            }
+            to {
+                top: 20px;
+                opacity: 1;
+            }
+        }
+        @keyframes fadeout {
+            from {
+                opacity: 1;
+            }
+            to {
+                opacity: 0;
+            }
+        }
+    </style>
+    {% block head_extra %}{% endblock %}
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <button id="pwaInstallButton" type="button" hidden
+            class="fixed bottom-4 left-4 z-50 rounded-lg bg-indigo-600 px-4 py-3 text-sm font-bold text-white shadow-lg hover:bg-indigo-700">
+        نصب برنامه
+    </button>
+
+    <div class="container mx-auto px-4 pt-0 pb-8">
+        {% if session.get('user') %}
+        <div class="text-right text-sm text-gray-600 py-1 mb-3 flex flex-wrap items-start justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span>کاربر جاری: <span class="font-bold text-green-700">{{ session['user']['username'] }}</span></span>
+                {% if session.get('active_project_name') %}
+                    <span class="text-gray-400">|</span><span>پروژه: <span class="font-bold text-indigo-700">{{ session['active_project_name'] }}</span></span>
+                {% endif %}
+                <a href="{{ url_for('logout') }}" class="inline-flex items-center rounded-md bg-red-600 px-3 py-1 text-xs font-semibold text-white hover:bg-red-700">خروج از حساب</a>
+            </div>
+            {% if show_project_switch %}
+                <a href="{{ url_for('select_project') }}" class="text-indigo-700 hover:underline">تغییر پروژه</a>
+            {% endif %}
+        </div>
+        {% endif %}
+        <!-- Messages -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+            <div class="message-box {{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+        {% endwith %}
+        
+{% if session.get('user') and can_permission('dashboard.view') and request.path not in ['/dashboard', '/admin_dashboard', '/select_project'] %}
+    <div class="flex justify-center mb-6">
+        <a href="/dashboard" class="bg-green-600 text-white text-sm font-semibold py-2 px-4 rounded-lg shadow-md hover:bg-amber-900 transition duration-300">
+            بازگشت به داشبورد
+        </a>
+    </div>
+{% endif %}
+
+        <main class="mt-2">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    <script>
+        let deferredPwaInstallPrompt = null;
+
+        document.addEventListener('DOMContentLoaded', function() {
+            // Find all flash messages
+            const messageBoxes = document.querySelectorAll('.message-box');
+
+            // Set a timeout to remove each message after 3 seconds
+            messageBoxes.forEach(box => {
+                setTimeout(() => {
+                    box.style.opacity = 0;
+                    box.addEventListener('transitionend', () => box.remove());
+                }, 3000);
+            });
+
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('/sw.js')
+                    .catch(error => console.error('ثبت Service Worker ناموفق بود:', error));
+            }
+
+            const installButton = document.getElementById('pwaInstallButton');
+            const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+            if (isStandalone) installButton.hidden = true;
+
+            window.addEventListener('beforeinstallprompt', event => {
+                event.preventDefault();
+                deferredPwaInstallPrompt = event;
+                installButton.hidden = false;
+            });
+
+            installButton.addEventListener('click', async () => {
+                if (!deferredPwaInstallPrompt) return;
+                deferredPwaInstallPrompt.prompt();
+                await deferredPwaInstallPrompt.userChoice;
+                deferredPwaInstallPrompt = null;
+                installButton.hidden = true;
+            });
+
+            window.addEventListener('appinstalled', () => {
+                deferredPwaInstallPrompt = null;
+                installButton.hidden = true;
+            });
+        });
+    </script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            if (typeof window.kamaDatepicker !== 'function') return;
+            document.querySelectorAll('[data-jalali-datepicker]').forEach(function (input, index) {
+                if (!input.id) input.id = `jalali_date_${index + 1}`;
+                if (input.dataset.jalaliPickerReady === 'true') return;
+                window.kamaDatepicker(input.id, {
+                    forceSelected: true,
+                    buttonsColor: 'red',
+                    forceFarsiDigits: true,
+                    markToday: true,
+                    markHolidays: true,
+                    gotoToday: true,
+                    closeAfterSelect: true
+                });
+                input.dataset.jalaliPickerReady = 'true';
+            });
+        });
+    </script>
+    {% block scripts_extra %}{% endblock %}
+</body>
+</html>

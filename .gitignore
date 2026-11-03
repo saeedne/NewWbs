@@ -1,0 +1,13 @@
+time_tracker.db
+time_tracker.db-shm
+time_tracker.db-wal
+.env
+.env.*
+.flask_secret_key
+project_databases/
+project_uploads/
+project_exports/
+__pycache__/
+uploads/
+/static/uploads/
+WBS.zip

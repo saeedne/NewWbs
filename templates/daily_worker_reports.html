@@ -1,0 +1,531 @@
+{% extends "layout.html" %}
+
+{% block title %}گزارش کارکنان روزانه{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="/static/kamadatepicker.min.css">
+<style>
+    /* Modal styles */
+    .modal {
+        display: none;
+        position: fixed;
+        z-index: 1000;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        overflow: auto;
+        background-color: rgb(0,0,0);
+        background-color: rgba(0,0,0,0.9);
+        padding-top: 60px;
+    }
+    .modal-content {
+        margin: auto;
+        display: block;
+        width: 80%;
+        max-width: 700px;
+    }
+    .modal-content img, .modal-content embed {
+        width: 100%;
+        height: auto;
+        display: block;
+    }
+    #caption {
+        margin: auto;
+        display: block;
+        width: 80%;
+        max-width: 700px;
+        text-align: center;
+        color: #ccc;
+        padding: 10px 0;
+        height: 150px;
+    }
+    .close {
+        position: absolute;
+        top: 15px;
+        right: 35px;
+        color: #f1f1f1;
+        font-size: 40px;
+        font-weight: bold;
+        transition: 0.3s;
+        cursor: pointer;
+    }
+    .close:hover,
+    .close:focus {
+        color: #bbb;
+        text-decoration: none;
+        cursor: pointer;
+    }
+    .edit-form-row {
+        background-color: #e2e8f0;
+    }
+    
+    #no-receipt-message {
+        color: #fff;
+        text-align: center;
+        margin-top: 20px;
+    }
+    
+    .table-container {
+        max-height: 400px; /* Adjust this value as needed */
+        overflow-y: auto;
+    }
+    
+    .sticky-footer {
+        position: sticky;
+        bottom: 0;
+        background-color: #f9fafb;
+        border-top: 2px solid #e5e7eb;
+        font-weight: bold;
+    }
+    /* Custom confirmation modal styles */
+    #confirmation-modal {
+        display: none;
+        position: fixed;
+        z-index: 1001;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0,0,0,0.6);
+        justify-content: center;
+        align-items: center;
+    }
+    #confirmation-box {
+        background-color: white;
+        padding: 24px;
+        border-radius: 8px;
+        text-align: center;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        max-width: 400px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<header class="text-center mb-6">
+    <h1 class="text-2xl sm:text-3xl font-bold text-gray-800 mb-1">گزارش کارکنان روزانه</h1>
+    <p class="text-gray-500 text-sm">گزارش کامل تمام اطلاعات کارکنان روزانه ثبت‌شده.</p>
+</header>
+
+<section class="bg-gray-50 p-4 rounded-lg shadow-inner mb-6">
+    <h2 class="text-lg font-bold text-gray-800 mb-4">فیلتر گزارش</h2>
+    <form action="/daily_worker_reports" method="get" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-end">
+            <div>
+                <label for="start_date_filter" class="block text-sm font-medium text-gray-700">تاریخ شروع:</label>
+                <input type="text" id="start_date_filter" name="start_date" value="{{ start_date if start_date else '' }}" placeholder="1404/01/01" class="w-full p-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm" data-jdp>
+            </div>
+            <div>
+                <label for="end_date_filter" class="block text-sm font-medium text-gray-700">تاریخ پایان:</label>
+                <input type="text" id="end_date_filter" name="end_date" value="{{ end_date if end_date else '' }}" placeholder="1404/12/29" class="w-full p-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm" data-jdp>
+            </div>
+            <div>
+                <label for="foreman_filter" class="block text-sm font-medium text-gray-700">سرپرست:</label>
+                <select id="foreman_filter" name="foreman_filter" class="w-full p-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                    <option value="all" {% if selected_foreman == 'all' or selected_foreman == none %}selected{% endif %}>همه</option>
+                    {% for foreman in foremen %}
+                        <option value="{{ foreman }}" {% if selected_foreman == foreman %}selected{% endif %}>{{ foreman }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="flex justify-end mt-4">
+            <button type="submit" class="bg-indigo-600 text-white font-semibold py-2 px-6 rounded-lg shadow-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition duration-300">
+                اعمال فیلتر
+            </button>
+            {% if can_permission('daily_worker_reports.export') %}<a href="{{ url_for('export_daily_worker_reports', start_date=start_date, end_date=end_date, foreman_filter=selected_foreman) }}" class="mr-2 bg-gray-600 text-white font-semibold py-2 px-6 rounded-lg shadow-md hover:bg-gray-700 transition duration-300 flex items-center">
+                خروجی اکسل
+            </a>{% endif %}
+        </div>
+    </form>
+</section>
+
+<form id="delete-form" action="{{ url_for('delete_multiple_daily_worker') }}" method="post" class="mb-4">
+    <div class="flex justify-start mb-4">
+        <button id="delete-selected-btn" {% if not can_permission('daily_worker_records.delete') %}hidden{% endif %} type="submit" class="bg-red-600 text-white font-semibold py-2 px-6 rounded-lg shadow-md hover:bg-red-700 transition duration-300 hidden">
+            حذف رکوردهای انتخاب شده
+        </button>
+    </div>
+    <div class="bg-white rounded-xl overflow-hidden shadow-2xl border border-gray-200">
+        <div class="overflow-x-auto table-container">
+            <table class="min-w-full text-sm divide-y divide-gray-200">
+                <thead class="bg-gray-50 sticky top-0 z-10">
+                    <tr>
+                        <th class="px-6 py-3 text-right font-medium text-gray-500 uppercase tracking-wider">
+                            <input type="checkbox" id="select-all-checkbox" {% if not can_permission('daily_worker_records.delete') %}hidden{% endif %} class="rounded text-indigo-600 focus:ring-indigo-500">
+                        </th>
+                        <th class="px-6 py-3 text-right font-medium text-gray-500 uppercase tracking-wider">تاریخ</th>
+                        <th class="px-6 py-3 text-right font-medium text-gray-500 uppercase tracking-wider">سرپرست</th>
+                        <th class="px-6 py-3 text-right font-medium text-gray-500 uppercase tracking-wider">تعداد نفرات</th>
+                        <th class="px-6 py-3 text-right font-medium text-gray-500 uppercase tracking-wider">مزد روزانه</th>
+                        <th class="px-6 py-3 text-right font-medium text-gray-500 uppercase tracking-wider">هزینه ایاب و ذهاب</th>
+                        <th class="px-6 py-3 text-right font-medium text-gray-500 uppercase tracking-wider">مبلغ کل روز</th>
+                        <th class="px-6 py-3 text-right font-medium text-gray-500 uppercase tracking-wider">توضیحات</th>
+                        <th class="px-6 py-3 text-right font-medium text-gray-500 uppercase tracking-wider">عملیات</th>
+                    </tr>
+                </thead>
+                <tfoot class="sticky-footer">
+                    <tr>
+                        <td colspan="3" class="px-6 py-3 text-right text-gray-700">جمع کل:</td>
+                        <td id="total-worker-count" class="px-6 py-3 whitespace-nowrap text-gray-700"></td>
+                        <td colspan="2" class="px-6 py-3"></td>
+                        <td id="total-amount-sum" class="px-6 py-3 whitespace-nowrap text-gray-700"></td>
+                        <td colspan="2" class="px-6 py-3"></td>
+                    </tr>
+                </tfoot>
+                <tbody class="bg-white divide-y divide-gray-200">
+                    {% for record in records %}
+                    <tr class="hover:bg-gray-100 daily-worker-item" data-id="{{ record.id }}" data-location="{{ record.location }}">
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <input type="checkbox" name="record_ids" value="{{ record.id }}" {% if not can_permission('daily_worker_records.delete') %}hidden{% endif %} class="rounded text-indigo-600 focus:ring-indigo-500">
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">{{ record.date }}</td>
+                        <td class="px-6 py-4" data-name="foreman_name">{{ record.foreman_name }}</td>
+                        <td class="px-6 py-4 whitespace-nowrap worker-count-cell" data-name="worker_count">{{ record.worker_count }}</td>
+                        <td class="px-6 py-4 whitespace-nowrap" data-name="daily_wage">{{ record.daily_wage }}</td>
+                        <td class="px-6 py-4 whitespace-nowrap" data-name="transport_cost">{{ record.transport_cost }}</td>
+                        <td class="px-6 py-4 whitespace-nowrap total-amount-cell" data-name="total_amount">{{ "{:,.0f}".format(record.total_amount|int) }}</td>
+                        <td class="px-6 py-4" data-name="notes">
+                            {{ record.display_notes|safe }}
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            {% if can_permission('daily_worker_records.edit') %}<button onclick="showEditForm(this)" type="button" class="text-indigo-600 hover:text-indigo-900 transition duration-300">
+                                ویرایش
+                            </button>{% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="9" class="px-6 py-4 text-center text-gray-400">هیچ رکوردی یافت نشد.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</form>
+
+<!-- The Edit Modal -->
+<div id="editModal" class="modal">
+    <div class="modal-content">
+        <span class="close-button" onclick="closeEditModal()">&times;</span>
+        <h2 class="text-xl font-bold text-gray-800 mb-4">ویرایش رکورد روزانه</h2>
+        <form id="edit-daily-worker-form" action="" method="post" class="space-y-3">
+            <input type="hidden" name="id" id="edit_id">
+            <input type="hidden" name="location" id="edit_location">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label for="edit_date_fa" class="block text-sm font-medium text-gray-700">تاریخ:</label>
+                    <input type="text" id="edit_date_fa" name="date_fa" required
+                           class="w-full p-2 rounded-lg border border-gray-300 text-sm">
+                </div>
+                <div>
+                    <label for="edit_foreman_name" class="block text-sm font-medium text-gray-700">نام سرپرست:</label>
+                    <input type="text" id="edit_foreman_name" name="foreman_name" required
+                           class="w-full p-2 rounded-lg border border-gray-300 text-sm">
+                </div>
+                <div>
+                    <label for="edit_worker_count" class="block text-sm font-medium text-gray-700">تعداد نفرات:</label>
+                    <input type="number" id="edit_worker_count" name="worker_count" required
+                           class="w-full p-2 rounded-lg border border-gray-300 text-sm">
+                </div>
+                <div>
+                    <label for="edit_daily_wage" class="block text-sm font-medium text-gray-700">مزد روزانه (ریال):</label>
+                    <input type="text" id="edit_daily_wage" name="daily_wage" required
+                           class="w-full p-2 rounded-lg border border-gray-300 text-sm">
+                </div>
+                <div>
+                    <label for="edit_transport_cost" class="block text-sm font-medium text-gray-700">هزینه ایاب و ذهاب (ریال):</label>
+                    <input type="text" id="edit_transport_cost" name="transport_cost"
+                           class="w-full p-2 rounded-lg border border-gray-300 text-sm">
+                </div>
+                <div>
+                    <label for="edit_total_amount" class="block text-sm font-medium text-gray-700">مبلغ کل روز (ریال):</label>
+                    <input type="text" id="edit_total_amount" name="total_amount"
+                           class="w-full p-2 rounded-lg border border-gray-300 text-sm bg-gray-100" readonly>
+                </div>
+                <div class="md:col-span-2">
+                    <label for="edit_notes" class="block text-sm font-medium text-gray-700">توضیحات:</label>
+                    <textarea id="edit_notes" name="notes" rows="3"
+                           class="w-full p-2 rounded-lg border border-gray-300 text-sm"></textarea>
+                </div>
+            </div>
+            <div class="flex justify-end space-x-3 space-x-reverse mt-4">
+                <button type="submit" class="bg-green-600 text-white font-semibold py-2 px-4 rounded-lg text-sm hover:bg-green-700">ذخیره</button>
+                <button type="button" onclick="closeEditModal()" class="bg-gray-400 text-white font-semibold py-2 px-4 rounded-lg text-sm hover:bg-gray-500">انصراف</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Receipt Modal -->
+<div id="receiptModal" class="modal">
+    <span class="close" onclick="closeReceiptModal()">&times;</span>
+    <div id="receiptModalContent" class="modal-content">
+        <!-- Receipt content will be loaded here -->
+    </div>
+</div>
+
+<!-- No Receipt Modal -->
+<div id="noReceiptModal" class="modal">
+    <div class="modal-content text-center" style="max-width: 400px; background: #333; padding: 20px; border-radius: 8px;">
+        <span class="close" onclick="closeNoReceiptModal()">&times;</span>
+        <p id="no-receipt-message" class="text-white font-bold text-lg">عکس رسید موجود نیست</p>
+    </div>
+</div>
+
+<!-- Confirmation Modal for deletion -->
+<div id="confirmation-modal" class="modal" style="display: none;">
+    <div id="confirmation-box">
+        <p class="text-lg font-semibold mb-4">آیا از حذف رکوردهای انتخاب شده مطمئن هستید؟</p>
+        <div class="flex justify-center space-x-4 space-x-reverse">
+            <button id="confirm-delete-btn" type="button" class="bg-red-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-red-700">بله، حذف کن</button>
+            <button id="cancel-delete-btn" type="button" class="bg-gray-400 text-white font-semibold py-2 px-4 rounded-lg hover:bg-gray-500">انصراف</button>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts_extra %}
+<script src="/static/jquery.min.js"></script>
+<script src="/static/kamadatepicker.min.js"></script>
+<script>
+    // تابع کمکی برای جدا کردن ارقام با کاما
+    function formatNumber(number) {
+        if (typeof number !== 'number' || isNaN(number)) {
+            return '';
+        }
+        return number.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    }
+    
+    // تابع محاسبه و بروزرسانی جمع کل در فوتر جدول
+    function updateTotals() {
+        let totalWorkers = 0;
+        let totalAmount = 0;
+
+        document.querySelectorAll('.worker-count-cell').forEach(cell => {
+            const value = cell.textContent.trim();
+            if (!isNaN(parseInt(value))) {
+                totalWorkers += parseInt(value);
+            }
+        });
+
+        document.querySelectorAll('.total-amount-cell').forEach(cell => {
+            const value = removeNumberFormatting(cell.textContent.trim());
+            if (!isNaN(parseInt(value))) {
+                totalAmount += parseInt(value);
+            }
+        });
+
+        document.getElementById('total-worker-count').textContent = formatNumber(totalWorkers);
+        document.getElementById('total-amount-sum').textContent = formatNumber(totalAmount);
+    }
+    
+    function showReceiptModal(filePath) {
+        const modal = document.getElementById("receiptModal");
+        const modalContent = document.getElementById("receiptModalContent");
+        
+        modalContent.innerHTML = ''; // Clear previous content
+        
+        if (filePath.toLowerCase().endsWith('.pdf')) {
+            const embed = document.createElement('embed');
+            embed.src = filePath;
+            embed.type = 'application/pdf';
+            embed.style.width = '100%';
+            embed.style.height = '80vh';
+            modalContent.appendChild(embed);
+        } else {
+            const img = document.createElement('img');
+            img.src = filePath;
+            img.style.maxWidth = '100%';
+            img.style.height = 'auto';
+            img.style.display = 'block';
+            modalContent.appendChild(img);
+        }
+        
+        modal.style.display = "flex";
+    }
+
+    function closeReceiptModal() {
+        document.getElementById("receiptModal").style.display = "none";
+    }
+
+    function showNoReceiptModal() {
+        document.getElementById("noReceiptModal").style.display = "flex";
+    }
+
+    function closeNoReceiptModal() {
+        document.getElementById("noReceiptModal").style.display = "none";
+    }
+    
+    // تابع کمکی برای حذف جداکننده سه رقم از رشته
+    function removeNumberFormatting(string) {
+        if (!string) return 0;
+        return string.replace(/,/g, '');
+    }
+
+    // تابع محاسبه و بروزرسانی مبلغ کل
+    function calculateEditTotalAmount() {
+        const workerCount = parseInt(removeNumberFormatting(document.getElementById('edit_worker_count').value)) || 1;
+        const dailyWage = parseInt(removeNumberFormatting(document.getElementById('edit_daily_wage').value)) || 0;
+        const transportCost = parseInt(removeNumberFormatting(document.getElementById('edit_transport_cost').value)) || 0;
+        
+        let totalAmount = (workerCount * dailyWage) + transportCost;
+        
+        document.getElementById('edit_total_amount').value = formatNumber(totalAmount);
+    }
+    
+    // Functions for the edit modal
+    function showEditForm(button) {
+        const row = button.closest('tr');
+        const recordId = row.dataset.id;
+        const totalAmountText = row.querySelector('[data-name="total_amount"]').textContent.trim().replace(/,/g, '');
+        
+        // Populate the modal form
+        document.getElementById('edit_id').value = recordId;
+        document.getElementById('edit_date_fa').value = row.querySelector('td:nth-child(2)').textContent.trim();
+        document.getElementById('edit_foreman_name').value = row.querySelector('td[data-name="foreman_name"]').textContent.trim();
+        document.getElementById('edit_worker_count').value = row.querySelector('td[data-name="worker_count"]').textContent.trim();
+        document.getElementById('edit_daily_wage').value = removeNumberFormatting(row.querySelector('td[data-name="daily_wage"]').textContent.trim());
+        document.getElementById('edit_transport_cost').value = removeNumberFormatting(row.querySelector('td[data-name="transport_cost"]').textContent.trim());
+        document.getElementById('edit_total_amount').value = totalAmountText;
+        document.getElementById('edit_notes').value = row.querySelector('td[data-name="notes"]').textContent.trim();
+        document.getElementById('edit_location').value = row.dataset.location;
+        
+        // Set the form action URL
+        const editForm = document.getElementById('edit-daily-worker-form');
+        editForm.action = `/edit_daily_worker/${recordId}`;
+    
+        // Show the modal
+        const modal = document.getElementById('editModal');
+        modal.style.display = 'block';
+        
+        // Initialize the datepicker for the modal input
+        kamaDatepicker('edit_date_fa', {
+            forceSelected: true,
+            buttonsColor: "red",
+            forceFarsiDigits: true,
+            markToday:true,
+            markHolidays:true,
+            gotoToday:true,
+            closeAfterSelect:true
+        });
+        
+        // Attach event listeners for auto-calculation
+        document.getElementById('edit_worker_count').addEventListener('input', calculateEditTotalAmount);
+        document.getElementById('edit_daily_wage').addEventListener('input', calculateEditTotalAmount);
+        document.getElementById('edit_transport_cost').addEventListener('input', calculateEditTotalAmount);
+        
+        // Add event listeners for editable total amount
+        const totalAmountInput = document.getElementById('edit_total_amount');
+        totalAmountInput.addEventListener('dblclick', function() {
+            totalAmountInput.readOnly = false;
+            totalAmountInput.classList.remove('bg-gray-100');
+            totalAmountInput.value = removeNumberFormatting(totalAmountInput.value);
+        });
+        totalAmountInput.addEventListener('blur', function() {
+            totalAmountInput.readOnly = true;
+            totalAmountInput.classList.add('bg-gray-100');
+            const unformattedValue = removeNumberFormatting(totalAmountInput.value);
+            const formattedValue = formatNumber(parseInt(unformattedValue));
+            totalAmountInput.value = formattedValue;
+        });
+    }
+    
+    function closeEditModal() {
+        const modal = document.getElementById('editModal');
+        modal.style.display = 'none';
+    }
+    
+    // Close modal when clicking outside of it
+    window.addEventListener('click', (event) => {
+        const modal = document.getElementById('editModal');
+        if (event.target == modal) {
+            closeEditModal();
+        }
+    });
+
+    // Handle delete confirmation modal
+    const confirmationModal = document.getElementById('confirmation-modal');
+    const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
+    const cancelDeleteBtn = document.getElementById('cancel-delete-btn');
+    let formToDelete;
+
+    document.getElementById('delete-form').addEventListener('submit', function(e) {
+        const checkedCheckboxes = document.querySelectorAll('input[name="record_ids"]:checked');
+        if (checkedCheckboxes.length === 0) {
+            e.preventDefault();
+            // Implement a better UI message for no selection
+            alert('لطفاً حداقل یک رکورد را برای حذف انتخاب کنید.');
+        } else {
+            e.preventDefault();
+            formToDelete = this;
+            confirmationModal.style.display = 'flex';
+        }
+    });
+
+    confirmDeleteBtn.addEventListener('click', function() {
+        confirmationModal.style.display = 'none';
+        if (formToDelete) {
+            formToDelete.submit();
+        }
+    });
+
+    cancelDeleteBtn.addEventListener('click', function() {
+        confirmationModal.style.display = 'none';
+    });
+    
+    // Initialize datepickers for filter inputs
+    document.addEventListener('DOMContentLoaded', () => {
+        kamaDatepicker('start_date_filter', {
+           forceSelected: true,
+            buttonsColor: "red",
+            forceFarsiDigits: true,
+            markToday:true,
+            markHolidays:true,
+            gotoToday:true,
+            closeAfterSelect:true
+        });
+        kamaDatepicker('end_date_filter', {
+           forceSelected: true,
+            buttonsColor: "red",
+            forceFarsiDigits: true,
+            markToday:true,
+            markHolidays:true,
+            gotoToday:true,
+            closeAfterSelect:true
+        });
+
+        // Handle checkbox selection and button visibility
+        const selectAllCheckbox = document.getElementById('select-all-checkbox');
+        const checkboxes = document.querySelectorAll('input[name="record_ids"]');
+        const deleteBtn = document.getElementById('delete-selected-btn');
+        
+        // Initial call to update totals
+        updateTotals();
+        
+        selectAllCheckbox.addEventListener('change', function() {
+            checkboxes.forEach(checkbox => {
+                checkbox.checked = this.checked;
+            });
+            updateDeleteButtonVisibility();
+        });
+        
+        checkboxes.forEach(checkbox => {
+            checkbox.addEventListener('change', updateDeleteButtonVisibility);
+        });
+
+        function updateDeleteButtonVisibility() {
+            const anyChecked = Array.from(checkboxes).some(checkbox => checkbox.checked);
+            if (anyChecked) {
+                deleteBtn.classList.remove('hidden');
+            } else {
+                deleteBtn.classList.add('hidden');
+            }
+        }
+        
+    });
+</script>
+{% endblock %}
