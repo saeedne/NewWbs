@@ -1,0 +1,85 @@
+{% extends 'layout.html' %}
+{% block title %}هزینه و پرداخت{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-7xl space-y-5 sm:space-y-6">
+  <header>
+    <h1 class="text-xl font-bold sm:text-2xl">هزینه‌ها و پرداخت پیمانکاران</h1>
+    <p class="mt-1 text-sm leading-6 text-gray-600">هزینهٔ دستی را فقط یک‌بار اینجا ثبت کنید؛ مخارج تنخواه و روزمزدِ متصل به WBS خودکار در گزارش یکپارچه منظور می‌شوند. پرداخت یک قرارداد را در «پرداخت پیمانکار» ثبت کنید و همان مبلغ را دوباره به‌عنوان هزینهٔ دستی وارد نکنید.</p>
+  </header>
+
+  {% if can_permission('project_costs.create') or editing and can_permission('project_costs.edit') %}
+  <form action="{{ url_for('project_costs') }}" method="post" class="min-w-0 space-y-3 rounded-xl bg-white p-4 shadow sm:p-5">
+    <input type="hidden" name="action" value="cost">{% if editing %}<input type="hidden" name="cost_id" value="{{ editing.id }}">{% endif %}
+    <h2 class="font-bold">{{ 'ویرایش هزینه' if editing else 'ثبت هزینه یا تعهد' }}</h2>
+    <div class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <label class="min-w-0 text-sm">تاریخ شمسی<input id="project_cost_date" data-jalali-datepicker name="cost_date" autocomplete="off" required value="{{ editing.cost_date_jalali if editing else '' }}" placeholder="۱۴۰۵/۰۱/۰۱" class="mt-1 w-full min-w-0 rounded border p-2"></label>
+      <label class="min-w-0 text-sm">فعالیت WBS<select name="wbs_code" class="mt-1 w-full min-w-0 rounded border p-2"><option value="">بدون WBS (تخصیص طبق قرارداد یا عمومی)</option>{% for w in wbs_rows %}<option value="{{ w.wbs_code }}" {% if editing and editing.wbs_code==w.wbs_code %}selected{% endif %}>{{ w.wbs_code }} — {{ w.activity }}</option>{% endfor %}</select></label>
+      <label class="min-w-0 text-sm">نوع هزینه<select name="cost_type" class="mt-1 w-full min-w-0 rounded border p-2">{% for value,label in cost_types %}<option value="{{ value }}" {% if editing and editing.cost_type==value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label class="min-w-0 text-sm">شرح هزینه<input name="description" required value="{{ editing.description if editing else '' }}" class="mt-1 w-full min-w-0 rounded border p-2"></label>
+      <label class="min-w-0 text-sm">مبلغ (ریال)<input name="amount" type="number" min="0" step="0.01" required value="{{ editing.amount if editing else '' }}" class="mt-1 w-full min-w-0 rounded border p-2"></label>
+      <label class="min-w-0 text-sm">وضعیت<select name="status" class="mt-1 w-full min-w-0 rounded border p-2">{% for value,label in cost_statuses %}<option value="{{ value }}" {% if editing and editing.status==value or not editing and value=='incurred' %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label class="min-w-0 text-sm">متعامل (اختیاری)<select name="party_id" class="mt-1 w-full min-w-0 rounded border p-2"><option value="">انتخاب متعامل</option>{% for p in parties %}<option value="{{ p.id }}" {% if editing and editing.party_id==p.id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label>
+      <label class="min-w-0 text-sm">نام متعامل آزاد<input name="party_name" value="{{ editing.party_name or '' if editing else '' }}" class="mt-1 w-full min-w-0 rounded border p-2"></label>
+      <label class="min-w-0 text-sm">قرارداد فرعی (اختیاری)<select name="secondary_contract_id" class="mt-1 w-full min-w-0 rounded border p-2"><option value="">انتخاب قرارداد فرعی</option>{% for c in contracts %}<option value="{{ c.id }}" {% if editing and editing.secondary_contract_id==c.id %}selected{% endif %}>{{ c.subject }} — {{ c.party_name }}</option>{% endfor %}</select></label>
+      <label class="min-w-0 text-sm sm:col-span-2">یادداشت<input name="notes" value="{{ editing.notes or '' if editing else '' }}" class="mt-1 w-full min-w-0 rounded border p-2"></label>
+      <div class="flex flex-col gap-2 sm:col-span-2 xl:col-span-1 sm:flex-row"><button class="w-full rounded bg-rose-700 p-2 text-white sm:w-auto">ذخیره هزینه</button>{% if editing %}<a href="{{ url_for('project_costs') }}" class="rounded p-2 text-center">انصراف</a>{% endif %}</div>
+    </div>
+  </form>
+  {% endif %}
+
+  {% if can_permission('project_costs.create') %}
+  <form action="{{ url_for('project_costs') }}" method="post" class="min-w-0 space-y-3 rounded-xl bg-white p-4 shadow sm:p-5">
+    <input type="hidden" name="action" value="payment"><h2 class="font-bold">ثبت برنامه یا پرداخت پیمانکار</h2>
+    <div class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <label class="min-w-0 text-sm">قرارداد فرعی<select name="secondary_contract_id" required class="mt-1 w-full min-w-0 rounded border p-2"><option value="">انتخاب قرارداد</option>{% for c in contracts %}<option value="{{ c.id }}">{{ c.subject }} — {{ c.party_name }}</option>{% endfor %}</select></label>
+      <label class="min-w-0 text-sm">تاریخ شمسی<input id="new_payment_date" data-jalali-datepicker name="payment_date" autocomplete="off" required placeholder="۱۴۰۵/۰۱/۰۱" class="mt-1 w-full min-w-0 rounded border p-2"></label>
+      <label class="min-w-0 text-sm">فعالیت WBS<select name="payment_wbs_code" class="mt-1 w-full min-w-0 rounded border p-2"><option value="">بدون کد WBS (تخصیص طبق سهم قرارداد)</option>{% for w in wbs_rows %}<option value="{{ w.wbs_code }}">{{ w.wbs_code }} — {{ w.activity }}</option>{% endfor %}</select></label>
+      <label class="min-w-0 text-sm">مبلغ (ریال)<input name="payment_amount" type="number" min="0.01" step="0.01" required class="mt-1 w-full min-w-0 rounded border p-2"></label>
+      <label class="min-w-0 text-sm">وضعیت پرداخت<select name="payment_status" class="mt-1 w-full min-w-0 rounded border p-2"><option value="planned">برنامه‌ریزی‌شده</option><option value="paid">پرداخت‌شده</option></select></label>
+      <label class="min-w-0 text-sm">شماره حواله / سند<input name="reference_no" class="mt-1 w-full min-w-0 rounded border p-2"></label>
+      <label class="min-w-0 text-sm">یادداشت<input name="payment_notes" class="mt-1 w-full min-w-0 rounded border p-2"></label>
+      <button class="w-full rounded bg-indigo-700 p-2 text-white sm:col-span-2 xl:col-span-1">ثبت پرداخت</button>
+    </div>
+  </form>
+  {% endif %}
+
+  <div class="grid grid-cols-1 gap-5 xl:grid-cols-2">
+    <div class="overflow-hidden rounded-xl bg-white p-4 shadow">
+      <h2 class="mb-3 font-bold">هزینه‌های پروژه</h2>
+      <div class="w-full overflow-x-auto overscroll-x-contain"><table class="w-full text-sm" style="min-width: 680px">
+        <thead><tr><th class="p-2 text-right">تاریخ</th><th class="p-2 text-right">شرح</th><th class="p-2 text-right">WBS</th><th class="p-2 text-right">مبلغ</th><th class="p-2 text-right">وضعیت</th><th class="p-2"></th></tr></thead>
+        <tbody>{% for r in costs %}<tr class="border-t align-top"><td class="whitespace-nowrap p-2">{{ r.cost_date_jalali }}</td><td class="max-w-xs break-words p-2">{{ r.description }}</td><td class="whitespace-nowrap p-2">{{ r.wbs_code or 'عمومی' }}</td><td class="whitespace-nowrap p-2">{{ '{:,.0f}'.format(r.amount) }}</td><td class="whitespace-nowrap p-2">{{ dict(cost_statuses).get(r.status,r.status) }}</td><td class="p-2">{% if can_permission('project_costs.edit') %}<a href="{{ url_for('project_costs',edit=r.id) }}" class="text-blue-700">ویرایش</a>{% endif %}</td></tr>{% else %}<tr><td colspan="6" class="p-3 text-gray-500">هزینه‌ای ثبت نشده است.</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>
+
+    <div class="overflow-hidden rounded-xl bg-white p-4 shadow">
+      <h2 class="mb-3 font-bold">پرداخت‌های پیمانکار</h2>
+      <div class="w-full overflow-x-auto overscroll-x-contain"><table class="w-full text-sm" style="min-width: 700px">
+        <thead><tr><th class="p-2 text-right">تاریخ</th><th class="p-2 text-right">پیمانکار / موضوع</th><th class="p-2 text-right">WBS</th><th class="p-2 text-right">مبلغ</th><th class="p-2 text-right">وضعیت</th></tr></thead>
+        <tbody>
+          {% for r in payments %}
+          <tr class="border-t align-top"><td class="whitespace-nowrap p-2">{{ r.payment_date_jalali }}</td><td class="max-w-xs break-words p-2">{{ r.party_name }}<div class="text-gray-500">{{ r.subject }}</div></td><td class="whitespace-nowrap p-2">{{ r.wbs_code or 'عمومی' }}</td><td class="whitespace-nowrap p-2">{{ '{:,.0f}'.format(r.amount) }}</td>
+            <td class="p-2"><span class="whitespace-nowrap">{{ 'پرداخت‌شده' if r.status=='paid' else 'برنامه‌ریزی‌شده' }}</span>
+              {% if can_permission('project_costs.edit') %}<details class="mt-1"><summary class="cursor-pointer text-blue-700">ویرایش</summary>
+                <form action="{{ url_for('project_costs') }}" method="post" class="grid min-w-0 grid-cols-1 gap-2 p-2 sm:grid-cols-2">
+                  <input type="hidden" name="action" value="payment_update"><input type="hidden" name="payment_id" value="{{ r.id }}">
+                  <label class="text-xs sm:col-span-2">قرارداد فرعی<select name="secondary_contract_id" required class="mt-1 w-full min-w-0 rounded border p-2">{% for c in contracts %}<option value="{{ c.id }}" {% if c.id==r.secondary_contract_id %}selected{% endif %}>{{ c.subject }} — {{ c.party_name }}</option>{% endfor %}</select></label>
+                  <label class="text-xs">تاریخ شمسی<input id="payment_date_{{ loop.index }}" data-jalali-datepicker name="payment_date" autocomplete="off" required value="{{ r.payment_date_jalali }}" class="mt-1 w-full min-w-0 rounded border p-2"></label>
+                  <label class="text-xs sm:col-span-2">فعالیت WBS<select name="payment_wbs_code" class="mt-1 w-full min-w-0 rounded border p-2"><option value="">بدون کد WBS (تخصیص طبق سهم قرارداد)</option>{% for w in wbs_rows %}<option value="{{ w.wbs_code }}" {% if w.wbs_code==r.wbs_code %}selected{% endif %}>{{ w.wbs_code }} — {{ w.activity }}</option>{% endfor %}</select></label>
+                  <label class="text-xs">مبلغ (ریال)<input name="payment_amount" type="number" min="0.01" step="0.01" value="{{ r.amount }}" class="mt-1 w-full min-w-0 rounded border p-2"></label>
+                  <label class="text-xs">وضعیت پرداخت<select name="payment_status" class="mt-1 w-full min-w-0 rounded border p-2"><option value="planned" {% if r.status=='planned' %}selected{% endif %}>برنامه‌ریزی‌شده</option><option value="paid" {% if r.status=='paid' %}selected{% endif %}>پرداخت‌شده</option></select></label>
+                  <label class="text-xs">شماره سند<input name="reference_no" value="{{ r.reference_no or '' }}" class="mt-1 w-full min-w-0 rounded border p-2"></label>
+                  <label class="text-xs">یادداشت<input name="payment_notes" value="{{ r.notes or '' }}" class="mt-1 w-full min-w-0 rounded border p-2"></label>
+                  <button class="rounded bg-gray-800 p-2 text-white sm:col-span-2">ذخیره</button>
+                </form>
+              </details>{% endif %}
+            </td>
+          </tr>
+          {% else %}<tr><td colspan="5" class="p-3 text-gray-500">پرداختی ثبت نشده است.</td></tr>{% endfor %}
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+</section>
+{% endblock %}

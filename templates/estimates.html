@@ -1,0 +1,151 @@
+{% extends 'layout.html' %}
+{% block title %}متره و برآورد{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-7xl space-y-5 sm:space-y-6">
+  <header class="min-w-0">
+    <h1 class="text-xl font-bold sm:text-2xl">متره و برآورد پروژه</h1>
+    <p class="mt-1 text-sm leading-6 text-gray-600">متره مستقل از WBS ثبت می‌شود؛ مقادیر متره را خودتان در WBS پروژه تخصیص می‌دهید. نسخهٔ فعال مبنای برآورد کل پروژه است و فقط پیش‌نویس ویرایش می‌شود.</p>
+  </header>
+
+  <div class="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:gap-3">
+    {% if can_permission('estimates.template') %}
+    <a href="{{ url_for('download_estimate_template') }}" class="rounded-lg border border-indigo-300 bg-white px-4 py-3 text-center text-sm text-indigo-700">دانلود فایل نمونهٔ اکسل</a>
+    {% endif %}
+    {% if selected and can_permission('estimates.export') %}
+    <a href="{{ url_for('export_estimates', version_id=selected.id) }}" class="rounded-lg bg-emerald-700 px-4 py-3 text-center text-sm text-white">خروجی اکسل این نسخه</a>
+    {% endif %}
+  </div>
+
+  {% if can_permission('estimates.create') %}
+  <form action="{{ url_for('create_estimate_version') }}" method="post" class="min-w-0 rounded-xl bg-white p-4 shadow sm:p-5">
+    <h2 class="mb-3 font-bold">ساخت نسخهٔ برآورد</h2>
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <label class="min-w-0 text-sm">شماره نسخه
+        <input name="version_no" required placeholder="مانند ۱" class="mt-1 w-full min-w-0 rounded border p-2">
+      </label>
+      <label class="min-w-0 text-sm">عنوان نسخه
+        <input name="title" required placeholder="عنوان نسخه" class="mt-1 w-full min-w-0 rounded border p-2">
+      </label>
+      <label class="min-w-0 text-sm">تاریخ مبنا (شمسی)
+        <input id="estimate_effective_date" data-jalali-datepicker name="effective_date" autocomplete="off" placeholder="۱۴۰۵/۰۱/۰۱" class="mt-1 w-full min-w-0 rounded border p-2">
+      </label>
+      <div class="flex items-center rounded border p-2 text-sm text-gray-600">پس از تکمیل، نسخه را فعال کنید</div>
+      <label class="min-w-0 text-sm sm:col-span-2 xl:col-span-3">یادداشت
+        <input name="notes" placeholder="یادداشت نسخه (اختیاری)" class="mt-1 w-full min-w-0 rounded border p-2">
+      </label>
+      <button class="w-full rounded bg-blue-700 px-4 py-2 text-white sm:col-span-2 xl:col-span-1">ساخت نسخه</button>
+    </div>
+    <input type="hidden" name="status" value="draft">
+  </form>
+  {% endif %}
+
+  <div class="min-w-0 rounded-xl bg-white p-4 shadow">
+    <h2 class="mb-3 font-bold">نسخه‌ها</h2>
+    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      {% for v in versions %}
+      <div class="flex min-w-0 flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0">
+          <a class="break-words font-semibold text-blue-700" href="{{ url_for('estimates',version_id=v.id) }}">{{ v.version_no }} — {{ v.title }}</a>
+          <span class="block text-sm text-gray-600">وضعیت: {{ {'draft':'پیش‌نویس','active':'فعال','archived':'بایگانی'}[v.status] }}</span>
+        </div>
+        {% if v.status!='active' and can_permission('estimates.edit') %}
+        <form action="{{ url_for('activate_estimate_version',version_id=v.id) }}" method="post" class="shrink-0">
+          <button class="w-full rounded px-2 py-1 text-right text-sm text-green-700 underline sm:w-auto">فعال‌سازی</button>
+        </form>
+        {% endif %}
+        {% if can_permission('estimates.edit') %}
+        <form action="{{ url_for('delete_estimate_version',version_id=v.id) }}" method="post" class="shrink-0" onsubmit="return confirm('کل نسخهٔ مترهٔ «{{ v.version_no }} — {{ v.title }}» و همهٔ ردیف‌های آن حذف شود؟ اگر به قرارداد تأمین متصل باشد، حذف انجام نمی‌شود.')">
+          <button class="w-full rounded px-2 py-1 text-right text-sm text-red-700 underline sm:w-auto">حذف کامل متره</button>
+        </form>
+        {% endif %}
+      </div>
+      {% else %}<span class="text-sm text-gray-500">نسخه‌ای ثبت نشده است.</span>{% endfor %}
+    </div>
+  </div>
+
+  {% if selected %}
+  <section class="min-w-0 space-y-4 rounded-xl bg-white p-4 shadow sm:p-5">
+    <div class="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+      <h2 class="break-words font-bold">ردیف‌های نسخهٔ {{ selected.version_no }} — {{ selected.title }}</h2>
+      <span class="shrink-0 text-sm">وضعیت: {{ {'draft':'پیش‌نویس','active':'فعال','archived':'بایگانی'}[selected.status] }}</span>
+    </div>
+
+    {% if selected.status=='draft' and can_permission('estimates.import') %}
+    <form action="{{ url_for('import_estimates') }}" method="post" enctype="multipart/form-data" class="grid min-w-0 grid-cols-1 gap-3 rounded-lg border border-dashed p-3 sm:grid-cols-2 sm:items-end sm:p-4">
+      <input type="hidden" name="version_id" value="{{ selected.id }}">
+      <label class="min-w-0 text-sm">ورود ردیف‌ها از اکسل
+        <input type="file" name="estimate_file" accept=".xlsx" required class="mt-1 block w-full min-w-0 text-sm">
+      </label>
+      <button class="w-full rounded bg-indigo-700 px-4 py-2 text-white sm:w-auto">وارد کردن به این پیش‌نویس</button>
+      <span class="text-xs text-gray-500 sm:col-span-2">فقط به نسخهٔ پیش‌نویس وارد می‌شود.</span>
+    </form>
+    {% endif %}
+
+    {% if selected.status=='draft' and can_permission('estimates.create') %}
+    <form action="{{ url_for('save_estimate_item') }}" method="post" class="grid min-w-0 grid-cols-1 gap-3 border-b pb-5 sm:grid-cols-2 xl:grid-cols-4">
+      <input type="hidden" name="version_id" value="{{ selected.id }}">
+      <label class="min-w-0 text-sm">کد ردیف
+        <input name="item_code" required placeholder="کد ردیف متره" class="mt-1 w-full min-w-0 rounded border p-2">
+      </label>
+      <label class="min-w-0 text-sm sm:col-span-2 xl:col-span-2">شرح
+        <input name="description" required placeholder="شرح ردیف" class="mt-1 w-full min-w-0 rounded border p-2">
+      </label>
+      <label class="min-w-0 text-sm">مقدار
+        <input name="quantity" type="number" step="0.01" min="0" required placeholder="مقدار" class="mt-1 w-full min-w-0 rounded border p-2">
+      </label>
+      <label class="min-w-0 text-sm">واحد
+        <input name="unit" required placeholder="واحد" class="mt-1 w-full min-w-0 rounded border p-2">
+      </label>
+      <label class="min-w-0 text-sm">قیمت واحد (ریال)
+        <input name="unit_price" type="number" step="0.01" min="0" required placeholder="قیمت واحد" class="mt-1 w-full min-w-0 rounded border p-2">
+      </label>
+      <label class="min-w-0 text-sm sm:col-span-2 xl:col-span-2">توضیحات
+        <input name="notes" placeholder="توضیحات (اختیاری)" class="mt-1 w-full min-w-0 rounded border p-2">
+      </label>
+      <button class="w-full rounded bg-blue-700 p-2 text-white sm:col-span-2 xl:col-span-1">افزودن ردیف</button>
+    </form>
+    {% endif %}
+
+    <div class="w-full overflow-x-auto overscroll-x-contain">
+      <table class="w-full text-sm" style="min-width: 900px">
+        <thead class="bg-gray-50"><tr>
+          <th class="p-2 text-right">کد ردیف</th><th class="p-2 text-right">شرح</th>
+          <th class="p-2 text-right">مقدار</th><th class="p-2 text-right">واحد</th>
+          <th class="p-2 text-right">قیمت واحد (ریال)</th><th class="p-2 text-right">توضیحات</th><th class="p-2">عملیات</th>
+        </tr></thead>
+        <tbody>
+          {% for item in items %}
+          <tr id="estimate-item-{{ item.id }}" class="border-t align-top">
+            <td class="break-words p-2">{{ item.item_code or '—' }}</td>
+            <td class="max-w-xs whitespace-normal break-words p-2">{{ item.description }}</td>
+            <td class="whitespace-nowrap p-2">{{ '{:,.2f}'.format(item.quantity).rstrip('0').rstrip('.') }}</td>
+            <td class="whitespace-nowrap p-2">{{ item.unit or '—' }}</td>
+            <td class="whitespace-nowrap p-2">{{ '{:,.2f}'.format(item.unit_price).rstrip('0').rstrip('.') }}</td>
+            <td class="max-w-xs whitespace-normal break-words p-2">{{ item.notes or '—' }}</td>
+            <td class="p-2">
+              {% if selected.status in ['draft', 'active'] and can_permission('estimates.edit') %}
+              <details class="min-w-24"><summary class="cursor-pointer text-blue-700">ویرایش</summary>
+                <form action="{{ url_for('save_estimate_item') }}" method="post" class="grid min-w-0 grid-cols-1 gap-2 p-2 sm:grid-cols-2">
+                  <input type="hidden" name="item_id" value="{{ item.id }}"><input type="hidden" name="version_id" value="{{ selected.id }}">
+                  <label class="text-xs">کد ردیف<input name="item_code" required value="{{ item.item_code or '' }}" class="mt-1 w-full min-w-0 rounded border p-2"></label>
+                  <label class="text-xs">شرح<input name="description" required value="{{ item.description }}" class="mt-1 w-full min-w-0 rounded border p-2"></label>
+                  <label class="text-xs">مقدار<input name="quantity" type="number" step="0.01" min="0" value="{{ '%.2f'|format(item.quantity) }}" class="mt-1 w-full min-w-0 rounded border p-2"></label>
+                  <label class="text-xs">واحد<input name="unit" required value="{{ item.unit or '' }}" class="mt-1 w-full min-w-0 rounded border p-2"></label>
+                  <label class="text-xs">قیمت واحد (ریال)<input name="unit_price" type="number" step="0.01" min="0" value="{{ '%.2f'|format(item.unit_price) }}" class="mt-1 w-full min-w-0 rounded border p-2"></label>
+                  <label class="text-xs sm:col-span-2">توضیحات<textarea name="notes" class="mt-1 w-full min-w-0 rounded border p-2">{{ item.notes or '' }}</textarea></label>
+                  <button class="rounded bg-gray-800 p-2 text-white sm:col-span-2">ذخیره</button>
+                </form>
+                {% if selected.status=='draft' %}<form action="{{ url_for('delete_estimate_item',item_id=item.id) }}" method="post" class="p-2" onsubmit="return confirm('ردیف از نسخهٔ پیش‌نویس حذف شود؟')"><button class="text-sm text-red-700">حذف ردیف پیش‌نویس</button></form>{% endif %}
+              </details>
+              {% else %}—{% endif %}
+            </td>
+          </tr>
+          {% else %}<tr><td colspan="7" class="p-4 text-center text-gray-500">ردیفی برای این نسخه وجود ندارد.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+</section>
+{% endblock %}

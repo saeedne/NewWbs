@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>قرارداد {{ contract.contract_no or contract.subject }}</title>
+  <style>
+    @page { size: A4; margin: 18mm 17mm; }
+    * { box-sizing: border-box; }
+    body { font-family: Tahoma, Arial, sans-serif; color: #172033; line-height: 1.9; font-size: 12px; }
+    h1,h2,h3 { margin: 0 0 10px; }
+    h1 { text-align: center; font-size: 19px; }
+    h2 { font-size: 14px; margin-top: 20px; border-bottom: 1px solid #9aa4b2; padding-bottom: 4px; }
+    p { margin: 5px 0; }
+    .toolbar { margin: 0 auto 18px; max-width: 210mm; display: flex; gap: 8px; justify-content: flex-start; }
+    button { border: 0; border-radius: 6px; background: #4f46e5; color: white; padding: 9px 16px; cursor: pointer; font: inherit; }
+    .muted { color: #667085; }
+    .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; border: 1px solid #b8c0cc; padding: 12px; border-radius: 6px; }
+    .meta b { color: #111827; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th,td { border: 1px solid #9aa4b2; padding: 6px 8px; text-align: right; vertical-align: top; }
+    th { background: #eef1f5; }
+    .article { margin-top: 12px; }
+    .signature-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 34px; page-break-inside: avoid; }
+    .signature { min-height: 100px; border: 1px solid #9aa4b2; padding: 10px; }
+    .signature-line { margin-top: 52px; border-top: 1px dotted #667085; text-align: center; }
+    .page { max-width: 210mm; margin: auto; }
+    @media print { .toolbar,.no-print { display: none !important; } body { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
+  </style>
+</head>
+<body>
+  <div class="toolbar"><button onclick="window.print()">چاپ / ذخیره به PDF</button><button onclick="window.close()" style="background:#667085">بستن</button></div>
+  <main class="page">
+    <h1>قرارداد فرعی / سفارش کار</h1>
+    <p class="muted" style="text-align:center">این برگه بر اساس اطلاعات ثبت‌شده در سامانه تهیه شده است.</p>
+
+    <section class="meta">
+      <div><b>پروژه:</b> {{ project.name or '—' }}</div>
+      <div><b>شماره قرارداد:</b> {{ contract.contract_no or '—' }}</div>
+      <div><b>عنوان قرارداد:</b> {{ contract.subject or '—' }}</div>
+      <div><b>نوع قرارداد:</b> {{ contract_type_label }}</div>
+      <div><b>نوع همکاری:</b> {{ category_label }}</div>
+      <div><b>وضعیت:</b> {% if contract.party_approved_at %}تأییدشده توسط متعامل{% else %}{{ status_label }} — در انتظار تأیید متعامل{% endif %}</div>
+      <div><b>طرف قرارداد:</b> {{ contract.party_name }} ({{ party_type_label }})</div>
+      <div><b>مبلغ کل:</b> {{ '{:,.0f}'.format(contract.amount) if contract.amount is not none else '—' }} ریال</div>
+      <div><b>تاریخ شروع:</b> {{ contract.start_date_jalali or '—' }}</div>
+      <div><b>تاریخ پایان:</b> {{ contract.end_date_jalali or '—' }}</div>
+      <div><b>مدت:</b> {{ contract.contract_duration_days if contract.contract_duration_days is not none else '—' }} روز</div>
+      <div><b>درصد کسورات:</b> {{ contract.retention_percent or 0 }}٪</div>
+      <div><b>تأیید متعامل:</b> {% if contract.party_approved_at %}تأیید شده در {{ contract.party_approved_at }}{% else %}در انتظار مشاهده و تأیید متعامل{% endif %}</div>
+    </section>
+
+    <section class="article">
+      <h2>دسترسی متعامل به قرارداد</h2>
+      <p><b>کد تأیید این قرارداد:</b> {{ contract.viewer_code or '—' }}</p>
+      <p><b>نشانی اینترنتی مشاهدهٔ قرارداد:</b>
+        {% if contract_pdf_url %}<a href="{{ contract_pdf_url }}" dir="ltr">{{ contract_pdf_url }}</a>{% else %}—{% endif %}
+      </p>
+      <p class="muted">برای مشاهده، نشانی قرارداد را باز کنید و کد اختصاصی بالا را وارد کنید. مشاهدهٔ قرارداد به‌تنهایی به‌معنای تأیید نیست.</p>
+      {% if party_viewer and not contract.party_approved_at %}<form method="post" class="no-print"><input type="hidden" name="action" value="approve"><button type="submit">قرارداد مورد تأیید است</button></form>{% endif %}
+    </section>
+
+    <section class="article">
+      <h2>ماده ۱ ـ موضوع و محدودهٔ کار</h2>
+      <p>{{ contract.scope or contract.subject or 'شرح تفصیلی موضوع قرارداد در این قسمت تکمیل شود.' }}</p>
+    </section>
+    <section class="article">
+      <h2>ماده ۲ ـ مدت قرارداد</h2>
+      <p>مدت انجام موضوع قرارداد {{ contract.contract_duration_days if contract.contract_duration_days is not none else '—' }} روز از تاریخ {{ contract.start_date_words or contract.start_date_jalali or '—' }} لغایت تاریخ {{ contract.end_date_words or contract.end_date_jalali or '—' }} خواهد بود.</p>
+    </section>
+    <section class="article">
+      <h2>ماده ۳ ـ مبلغ و نحوهٔ پرداخت</h2>
+      <p>مبلغ کل قرارداد {{ '{:,.0f}'.format(contract.amount) if contract.amount is not none else '—' }} ریال معادل {{ contract.amount_words or '—' }} ریال است.</p>
+      <p>{{ contract.payment_terms or 'شرایط و مراحل پرداخت مطابق توافق کتبی طرفین تکمیل شود.' }}</p>
+      <p>کسورات قراردادی ثبت‌ شده: {{ contract.retention_percent or 0 }} درصد میباشد.</p>
+    </section>
+
+    {% if contract.wbs_lines %}
+    <section class="article">
+      <h2>ماده ۴ ـ ریز فعالیت‌ها و مقادیر قراردادی</h2>
+      <table>
+        <thead><tr><th>ردیف</th><th>کد WBS و شرح</th><th>سهم/مقدار قراردادی</th><th>قیمت واحد (ریال)</th><th>مبلغ ردیف (ریال)</th></tr></thead>
+        <tbody>
+        {% for line in contract.wbs_lines %}
+          <tr><td>{{ loop.index }}</td><td>{{ line.wbs_code }} — {{ line.activity or 'شرح ثبت نشده' }}</td><td>{% if line.contract_quantity is not none %}{{ line.contract_quantity }} {{ line.unit or '' }}{% elif line.allocation_percent is not none %}{{ line.allocation_percent }}٪{% else %}—{% endif %}</td><td>{{ '{:,.0f}'.format(line.unit_price) if line.unit_price is not none else '—' }}</td><td>{{ '{:,.0f}'.format(line.line_amount) if line.line_amount is not none else '—' }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </section>
+    {% endif %}
+
+    {% if contract.estimate_lines %}
+    <section class="article">
+      <h2>ماده ۴ ـ فهرست اقلام تأمین مصالح و کالا</h2>
+      <table>
+        <thead><tr><th>ردیف</th><th>کد و شرح قلم متره</th><th>مقدار موردنیاز</th><th>قیمت واحد برآوردی (ریال)</th><th>جمع برآوردی (ریال)</th></tr></thead>
+        <tbody>{% for line in contract.estimate_lines %}<tr><td>{{ loop.index }}</td><td>{{ line.item_code or '—' }} — {{ line.description }}</td><td>{{ line.required_quantity }} {{ line.unit or '' }}</td><td>{{ '{:,.0f}'.format(line.unit_price or 0) }}</td><td>{{ '{:,.0f}'.format(line.line_amount or 0) }}</td></tr>{% endfor %}</tbody>
+      </table>
+      <p>قیمت‌های واحد و جمع این جدول بر مبنای برآورد فعال پروژه درج شده‌اند.</p>
+    </section>
+    {% endif %}
+
+    <section class="article">
+      <h2>ماده {{ 5 if contract.wbs_lines or contract.estimate_lines else 4 }} ـ تعهدات و توضیحات تکمیلی</h2>
+      <p>{{ contract.notes or 'تعهدات تکمیلی، کیفیت کار، نحوه تحویل، تضمین‌ها و سایر توافق‌ها در این قسمت درج شود.' }}</p>
+    </section>
+    <p class="article">این قرارداد پس از مطالعه و تأیید مفاد، در دو نسخه تنظیم و به امضای طرفین می‌رسد. اطلاعات تکمیلی درج‌نشده باید پیش از امضا تکمیل شود.</p>
+
+    <div class="signature-grid">
+      <div class="signature"><b>کارفرما / نمایندهٔ پروژه</b><div class="signature-line">نام، امضا و مهر</div></div>
+      <div class="signature"><b>پیمانکار / متعامل</b><div class="signature-line">{{ contract.party_name }} — امضا و مهر</div></div>
+    </div>
+  </main>
+</body>
+</html>

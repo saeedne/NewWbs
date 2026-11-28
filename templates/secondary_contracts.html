@@ -1,0 +1,377 @@
+{% extends 'layout.html' %}
+{% block title %}قراردادهای فرعی{% endblock %}
+{% block content %}
+<section class="mx-auto max-w-7xl space-y-6">
+  <header>
+    <h1 class="text-2xl font-bold">قراردادهای فرعی و سفارش‌ها</h1>
+    <p class="mt-1 text-gray-600">پروژه: {{ session.get('active_project_name') }} — قرارداد را به متعامل و فعالیت‌های مرتبط WBS وصل کنید.</p>
+  </header>
+
+  {% if editing and can_permission('secondary_contracts.edit') or not editing and can_permission('secondary_contracts.create') %}
+  <details class="rounded-xl bg-white shadow">
+    <summary class="cursor-pointer list-none p-4 font-bold">جدول قراردادها <span class="text-sm font-normal text-gray-500">({{ contracts|length }})</span></summary>
+  <div class="overflow-x-auto border-t">
+    <table class="min-w-full text-sm">
+      <thead class="bg-gray-50"><tr><th class="p-3 text-right">شماره / موضوع</th><th class="p-3 text-right">متعامل</th><th class="p-3 text-right">نوع قرارداد</th><th class="p-3 text-right">مبلغ</th><th class="p-3 text-right">مانده</th><th class="p-3 text-right">مدت و بازه</th><th class="p-3 text-right">WBS / اقلام متره</th><th class="p-3 text-right">وضعیت</th><th class="p-3 text-right">عملیات</th>{% if can_permission('secondary_contracts.code.view') %}<th class="p-3 text-right">کد تأیید</th>{% endif %}</tr></thead>
+      <tbody>
+      {% for item in contracts %}
+        <tr class="border-t align-top"><td class="p-3">{{ item.contract_no or '—' }}<div class="text-gray-500">{{ item.subject }}</div></td><td class="p-3">{{ item.party_name }}<div class="text-xs text-gray-500">{{ item.party_type_label }}</div></td><td class="p-3">{{ dict(contract_types).get(item.contract_type, item.contract_type) }}</td><td class="p-3">{{ '{:,.0f}'.format(item.amount) if item.amount is not none else '—' }} ریال</td><td class="p-3">{{ '{:,.0f}'.format(item.remaining_contract_amount or 0) }} ریال</td><td class="p-3">{{ item.contract_duration_days if item.contract_duration_days is not none else '—' }} روز<div class="text-gray-500">{{ item.start_date_jalali or '—' }} تا {{ item.end_date_jalali or '—' }}</div></td><td class="p-3">{% if item.category == 'supply' %}{% for material in item.estimate_items %}<span class="m-0.5 inline-block rounded bg-emerald-50 px-2 py-1">{{ material.item_code or material.description }}: {{ material.required_quantity }} {{ material.unit or '' }}</span>{% else %}—{% endfor %}{% elif item.contract_type != 'cost_plus' %}{% for code in item.wbs_codes %}<span class="m-0.5 inline-block rounded bg-gray-100 px-2 py-1">{{ code }}{% if item.wbs_share_by_code.get(code) is not none %} ({{ item.wbs_share_by_code.get(code) }}٪){% endif %}{% if item.wbs_line_data.get(code, {}).get('contract_quantity') is not none %}<div class="text-xs">{{ item.wbs_line_data[code]['contract_quantity'] }} × {{ '{:,.0f}'.format(item.wbs_line_data[code]['unit_price']) }} = {{ '{:,.0f}'.format(item.wbs_line_data[code]['line_amount']) }} ریال</div>{% endif %}</span>{% else %}—{% endfor %}{% else %}—{% endif %}</td><td class="p-3">{{ dict(statuses).get(item.status, item.status) }}<div class="text-xs {{ 'text-green-700' if item.party_approved_at else 'text-amber-700' }}">{{ 'تأیید متعامل شده' if item.party_approved_at else 'در انتظار مشاهدهٔ متعامل' }}</div></td><td class="p-3"><div class="flex flex-wrap gap-2">{% if can_permission('secondary_contracts.edit') %}<a class="text-violet-700" href="{{ url_for('secondary_contracts', edit=item.id) }}">ویرایش</a>{% endif %}{% if can_permission('secondary_contracts.delete') %}<form method="post" onsubmit="return confirm('قرارداد حذف شود؟');"><input type="hidden" name="action" value="delete_contract"><input type="hidden" name="contract_id" value="{{ item.id }}"><button class="text-red-600" type="submit">حذف</button></form>{% endif %}<a class="text-blue-700" href="{{ url_for('print_secondary_contract', contract_id=item.id) }}" target="_blank">چاپ / PDF</a></div></td>{% if can_permission('secondary_contracts.code.view') %}<td class="p-3 font-mono">{{ item.viewer_code or '—' }}</td>{% endif %}</tr>
+      {% else %}<tr><td colspan="9" class="p-5 text-center text-gray-500">هنوز قرارداد فرعی یا سفارشی ثبت نشده است.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  </details>
+
+  <dialog id="unit-price-dialog" class="w-[min(92vw,30rem)] rounded-xl p-0 shadow-xl">
+    <form method="dialog" class="space-y-4 p-5">
+      <h3 id="unit-price-dialog-title" class="font-bold">مشخصات ردیف فهرست‌بهایی</h3>
+      <p id="unit-price-dialog-activity" class="text-sm text-gray-600"></p>
+      <label class="block text-sm">مقدار قراردادی
+        <input id="unit-contract-quantity" type="number" min="0.0001" step="any" required class="mt-1 w-full rounded-lg border p-2">
+      </label>
+      <label class="block text-sm">یا درصدی از مقدار WBS
+        <input id="unit-contract-percent" type="number" min="0.01" max="100" step="0.01" placeholder="اختیاری" class="mt-1 w-full rounded-lg border p-2">
+      </label>
+      <label class="block text-sm">قیمت واحد (ریال)
+        <input id="unit-contract-price" type="text" inputmode="decimal" required data-money-format class="mt-1 w-full rounded-lg border p-2">
+      </label>
+      <p class="text-sm">مبلغ این ردیف: <b id="unit-contract-line-total">۰ ریال</b></p>
+      <div class="flex justify-end gap-2"><button id="unit-price-cancel" type="button" class="rounded-lg border px-4 py-2">انصراف</button><button id="unit-price-save" type="button" class="rounded-lg bg-violet-700 px-4 py-2 text-white">ثبت ردیف</button></div>
+    </form>
+  </dialog>
+
+  <details class="rounded-xl bg-white shadow" {% if editing %}open{% endif %}>
+    <summary class="cursor-pointer list-none p-4 font-bold">{{ 'ویرایش قرارداد فرعی' if editing else 'ثبت قرارداد فرعی یا سفارش' }}</summary>
+  <form action="{{ url_for('secondary_contracts') }}" method="post" data-secondary-period data-period-url="{{ url_for('calculate_project_contract_period') }}" class="space-y-4 border-t p-4 sm:p-5">
+    {% if editing %}<div class="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm"><b>ماندهٔ قرارداد:</b> {{ '{:,.0f}'.format(editing.remaining_contract_amount or 0) }} ریال <span class="text-gray-600">(مبلغ قرارداد منهای جمع هزینه‌های ثبت‌شده برای این قرارداد؛ مبالغ دستمزد مدیر از این جمع کنار گذاشته می‌شوند.)</span></div>{% endif %}
+    {% if editing %}<input type="hidden" name="contract_id" value="{{ editing.id }}">{% endif %}
+    <div class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <label class="min-w-0 text-sm">شمارهٔ قرارداد
+        <input name="contract_no" maxlength="100" value="{{ editing.contract_no or '' if editing else '' }}" placeholder="شماره قرارداد" class="mt-1 w-full min-w-0 rounded-lg border p-2">
+      </label>
+      <label class="min-w-0 text-sm">نوع همکاری
+        <select id="secondary-contract-category" name="category" required class="mt-1 w-full min-w-0 rounded-lg border p-2">{% for value,label in categories %}<option value="{{ value }}" {% if editing and editing.category == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      </label>
+      <label class="min-w-0 text-sm">نوع قرارداد
+        <select name="contract_type" required class="mt-1 w-full min-w-0 rounded-lg border p-2">
+          {% for value,label in contract_types %}<option value="{{ value }}" {% if editing and editing.contract_type == value or not editing and value == 'cost_plus' %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="min-w-0 text-sm">متعامل از فهرست
+        <select name="party_id" required class="mt-1 w-full min-w-0 rounded-lg border p-2"><option value="">انتخاب متعامل حقیقی یا حقوقی</option>{% for party in parties %}<option value="{{ party.id }}" {% if editing and editing.party_id == party.id %}selected{% endif %}>{{ party.name }} — {{ 'شخص حقیقی' if party.party_type == 'person' else 'شخص حقوقی' }}</option>{% endfor %}</select>
+      </label>
+      <label class="min-w-0 text-sm">عنوان قرارداد یا شرح خدمت
+        <input name="subject" required maxlength="240" value="{{ editing.subject if editing else '' }}" placeholder="مانند طراحی معماری یا اجرای آرماتوربندی" class="mt-1 w-full min-w-0 rounded-lg border p-2">
+      </label>
+      <label id="contract-amount-wrap" class="min-w-0 text-sm">مبلغ کل قرارداد (ریال)
+        <input id="contract-amount" name="amount" type="text" inputmode="decimal" data-money-format value="{{ '{:,.0f}'.format(editing.amount) if editing and editing.amount is not none else '' }}" placeholder="برای سرجمع وارد کنید؛ مبلغ فهرست‌بهایی خودکار محاسبه می‌شود" class="mt-1 w-full min-w-0 rounded-lg border p-2" {% if editing and editing.contract_type == 'unit_price' %}readonly{% endif %}>
+        <span id="unit-price-total-hint" class="mt-1 block text-xs text-gray-500 {% if not editing or editing.contract_type != 'unit_price' %}hidden{% endif %}">جمع ردیف‌های انتخاب‌شده</span>
+      </label>
+      <label class="min-w-0 text-sm">تاریخ شروع (شمسی)
+        <input id="secondary_contract_start_date" data-jalali-datepicker autocomplete="off" name="start_date" value="{{ editing.start_date_jalali if editing else '' }}" placeholder="۱۴۰۵/۰۱/۰۱" class="mt-1 w-full min-w-0 rounded-lg border p-2">
+      </label>
+      <label class="min-w-0 text-sm">مدت قرارداد (روز؛ دکمه‌ها هر بار ۵ روز)
+        <span class="mt-1 flex items-stretch gap-1">
+          <input id="secondary_contract_duration" name="contract_duration_days" type="text" inputmode="numeric" required value="{{ editing.contract_duration_days if editing and editing.contract_duration_days is not none else '' }}" placeholder="مثلاً ۳۰ روز" class="w-full min-w-0 rounded-lg border p-2">
+          <span class="flex flex-col gap-1"><button type="button" id="duration_plus_five" aria-label="افزایش پنج روز" class="rounded border px-2 leading-4">▲</button><button type="button" id="duration_minus_five" aria-label="کاهش پنج روز" class="rounded border px-2 leading-4">▼</button></span>
+        </span>
+      </label>
+      <label class="min-w-0 text-sm">تاریخ پایان محاسبه‌شده (شمسی)
+        <input id="secondary_contract_end_date" data-jalali-datepicker autocomplete="off" name="end_date" value="{{ editing.end_date_jalali if editing else '' }}" placeholder="پس از ورود تاریخ شروع و مدت محاسبه می‌شود" readonly aria-readonly="true" class="mt-1 w-full min-w-0 cursor-not-allowed rounded-lg border bg-gray-100 p-2">
+      </label>
+      <label class="min-w-0 text-sm">درصد کسورات
+        <input name="retention_percent" type="number" min="0" max="100" step="0.01" value="{{ editing.retention_percent if editing and editing.retention_percent is not none else '' }}" placeholder="درصد کسورات" class="mt-1 w-full min-w-0 rounded-lg border p-2">
+      </label>
+      <label class="min-w-0 text-sm">وضعیت قرارداد
+        <select name="status" required class="mt-1 w-full min-w-0 rounded-lg border p-2">{% for value,label in statuses %}<option value="{{ value }}" {% if editing and editing.status == value or not editing and value == 'active' %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      </label>
+      <label class="min-w-0 text-sm sm:col-span-2">شرایط پرداخت
+        <textarea name="payment_terms" rows="2" placeholder="شرایط پرداخت" class="mt-1 w-full min-w-0 rounded-lg border p-2">{{ (editing.payment_terms if editing else '') or default_payment_terms }}</textarea>
+      </label>
+      <label class="min-w-0 text-sm sm:col-span-2 lg:col-span-3">محدوده و تعهدات کار
+        <textarea name="scope" rows="3" placeholder="شرح محدوده و تعهدات کار" class="mt-1 w-full min-w-0 rounded-lg border p-2">{{ (editing.scope if editing else '') or default_scope }}</textarea>
+      </label>
+      <fieldset id="wbs-fieldset" class="min-w-0 rounded-lg border p-3 sm:col-span-2 lg:col-span-3 {% if editing and (editing.contract_type == 'cost_plus' or editing.category == 'supply') or not editing %}hidden{% endif %}">
+        <legend class="px-2 font-semibold">فعالیت‌های مرتبط در WBS</legend>
+        <p class="mb-3 text-xs text-gray-500">سهم هر پیمانکار برای هر آیتم جداگانه ثبت می‌شود و می‌تواند با سهم پیمانکاران دیگر جمع شود. پیشرفت واقعی و سهم قراردادی قبلی هر آیتم برای اطلاع نمایش داده می‌شود.</p>
+        <div class="grid max-h-64 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+          {% for row in wbs_rows %}
+          <label class="secondary-wbs-row flex min-w-0 items-start gap-2 rounded-lg border border-gray-100 p-2 text-sm" data-code="{{ row.wbs_code }}" data-activity="{{ row.activity }}" data-unit="{{ row.unit or '' }}" data-default-quantity="{{ row.total_quantity or '' }}">
+            <input class="secondary-wbs-check mt-1" type="checkbox" name="wbs_codes" value="{{ row.wbs_code }}" {% if editing and row.wbs_code in editing.wbs_codes %}checked{% endif %} {% if editing and (editing.contract_type == 'cost_plus' or editing.category == 'supply') or not editing %}disabled{% endif %}>
+            <span class="min-w-0 flex-1"><b>{{ row.wbs_code }}</b> — {{ row.activity }}{% if row.unit %}<span class="text-gray-500"> ({{ row.total_quantity }} {{ row.unit }})</span>{% endif %}
+              <span class="mt-1 block text-xs text-gray-500">پیشرفت فیزیکی فعلی: {{ '%.1f'|format(row.current_progress_percent) }}٪</span>
+              <span class="block text-xs text-gray-500">سهم قراردادهای فعال قبلی: {{ '%.1f'|format(row.currently_contracted_percent) }}٪</span>
+              {% if editing and row.wbs_code in editing.wbs_codes %}<span class="block text-xs {{ 'text-green-700' if row.contract_completion_label == 'تکمیل‌شده' else 'text-amber-700' }}">وضعیت این قرارداد: {{ row.contract_completion_label }}{% if editing.contract_type == 'unit_price' %} — مانده {{ '%g'|format(row.contract_remaining_quantity or 0) }} {{ row.unit or '' }}{% else %} — ماندهٔ سهم {{ '%.2f'|format(row.contract_remaining_percent or 0) }}٪{% endif %}</span>{% endif %}
+              <span class="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-600"><span>سهم این پیمانکار از آیتم (٪)</span><input type="number" name="wbs_share_{{ row.wbs_code }}" aria-label="درصد سهم پیمانکار از WBS {{ row.wbs_code }}" min="0" max="100" step="0.01" value="{{ editing.wbs_share_by_code.get(row.wbs_code, '') if editing else '' }}" placeholder="اختیاری" class="w-24 rounded border p-1" {% if not editing or row.wbs_code not in editing.wbs_codes %}disabled{% endif %}></span>
+              {% set line = editing.wbs_line_data.get(row.wbs_code, {}) if editing else {} %}
+              <input type="hidden" class="unit-quantity-value" name="contract_quantity_{{ row.wbs_code }}" value="{{ line.get('contract_quantity') or '' }}">
+              <input type="hidden" class="unit-price-value" name="unit_price_{{ row.wbs_code }}" value="{{ line.get('unit_price') or '' }}">
+              <span class="unit-line-summary mt-1 block text-xs text-violet-700 {% if not editing or editing.contract_type != 'unit_price' or row.wbs_code not in editing.wbs_codes %}hidden{% endif %}"></span>
+            </span>
+          </label>
+          {% else %}<span class="text-gray-500">ابتدا فعالیت‌های پروژه را در WBS تعریف کنید.</span>{% endfor %}
+        </div>
+      </fieldset>
+      <fieldset id="estimate-material-fieldset" class="hidden min-w-0 rounded-lg border border-emerald-200 p-3 sm:col-span-2 lg:col-span-3">
+        <legend class="px-2 font-semibold">اقلام مترهٔ مصالح و کالا</legend>
+        <p class="mb-3 text-xs text-gray-600">اقلام نسخهٔ فعال مترهٔ پروژه نمایش داده می‌شوند. قلم‌های موردنیاز را انتخاب و مقدار قراردادی را وارد کنید.</p>
+        <div class="max-h-80 overflow-auto rounded-lg border">
+          <table class="w-full min-w-[760px] text-right text-sm">
+            <thead class="sticky top-0 bg-gray-50"><tr><th class="p-2">انتخاب</th><th class="p-2">کد</th><th class="p-2">شرح قلم متره</th><th class="p-2">مقدار برآورد</th><th class="p-2">واحد</th><th class="p-2">نرخ برآورد (ریال)</th><th class="p-2">مقدار موردنیاز قرارداد</th></tr></thead>
+            <tbody>
+              {% for item in estimate_material_rows %}
+              {% set required_quantity = editing.estimate_item_quantities.get(item.id, '') if editing else '' %}
+              <tr class="border-t estimate-material-row" data-estimate-unit-price="{{ item.unit_price or 0 }}">
+                <td class="p-2"><input type="checkbox" class="estimate-material-check" name="estimate_item_ids" value="{{ item.id }}" {% if editing and item.id in editing.estimate_item_quantities %}checked{% endif %}></td>
+                <td class="p-2">{{ item.item_code or '—' }}</td>
+                <td class="p-2">{{ item.description }}{% if item.version_status != 'active' %}<span class="block text-xs text-amber-700">نسخهٔ پیشین: {{ item.version_no }} — {{ item.title }}</span>{% endif %}</td>
+                <td class="p-2">{{ '%g'|format((item.estimated_quantity or 0)|float) }}</td>
+                <td class="p-2">{{ item.unit or '—' }}</td>
+                <td class="p-2">{{ '{:,.0f}'.format((item.unit_price or 0)|float) }}</td>
+                <td class="p-2"><input type="number" name="estimate_quantity_{{ item.id }}" class="estimate-required-quantity w-36 rounded border p-2" min="0.0001" step="any" value="{{ required_quantity }}" placeholder="مقدار لازم" {% if not required_quantity %}disabled{% endif %}></td>
+              </tr>
+              {% else %}<tr><td colspan="7" class="p-4 text-center text-gray-500">در نسخهٔ فعال متره، ردیفی ثبت نشده است.</td></tr>{% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p id="estimate-material-total" class="mt-2 text-sm font-semibold text-emerald-800"></p>
+      </fieldset>
+      <label class="min-w-0 text-sm sm:col-span-2 lg:col-span-3">یادداشت‌ها
+        <textarea name="notes" rows="2" placeholder="یادداشت‌های تکمیلی" class="mt-1 w-full min-w-0 rounded-lg border p-2">{{ (editing.notes if editing else '') or default_notes }}</textarea>
+      </label>
+    </div>
+    <div class="flex flex-wrap gap-2"><button class="rounded-lg bg-violet-700 px-5 py-2 text-white">{{ 'ذخیره ویرایش' if editing else 'ثبت قرارداد' }}</button>{% if editing %}<a href="{{ url_for('secondary_contracts') }}" class="rounded-lg px-4 py-2 text-gray-700">انصراف</a>{% endif %}</div>
+  </form>
+  </details>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('[data-money-format]').forEach(input => {
+    const normalize = value => (value || '').replace(/[۰-۹٠-٩]/g, d => '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(d) % 10).replace(/[٬،,\s]/g, '').replace(/٫/g, '.');
+    const format = value => { const clean = normalize(value); if (!clean) return ''; const parts = clean.split('.'); parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ','); return parts.join('.'); };
+    input.value = format(input.value);
+    input.addEventListener('input', () => { const pos = input.selectionStart; input.value = format(input.value); input.setSelectionRange(pos, pos); });
+    input.form?.addEventListener('submit', () => { input.value = normalize(input.value); });
+  });
+
+  document.querySelectorAll('form[data-secondary-period]').forEach(form => {
+    const start = form.querySelector('[name="start_date"]');
+    const duration = form.querySelector('[name="contract_duration_days"]');
+    const end = form.querySelector('[name="end_date"]');
+    const kind = form.querySelector('[name="contract_type"]');
+    const category = form.querySelector('[name="category"]');
+    const amount = form.querySelector('#contract-amount');
+    const unitPriceHint = form.querySelector('#unit-price-total-hint');
+    const wbsFieldset = form.querySelector('#wbs-fieldset');
+    const estimateMaterialFieldset = form.querySelector('#estimate-material-fieldset');
+    const unitDialog = document.getElementById('unit-price-dialog');
+    const quantityInput = document.getElementById('unit-contract-quantity');
+    const percentInput = document.getElementById('unit-contract-percent');
+    const priceInput = document.getElementById('unit-contract-price');
+    let activeUnitRow = null;
+    const moneyNumber = value => Number((value || '').toString().replace(/[۰-۹٠-٩]/g, d => '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(d) % 10).replace(/[٬،,\s]/g, '').replace(/٫/g, '.')) || 0;
+    const moneyText = value => Math.round(value || 0).toLocaleString('en-US');
+    const updateUnitLine = row => {
+      const q = Number(row.querySelector('.unit-quantity-value').value) || 0;
+      const p = moneyNumber(row.querySelector('.unit-price-value').value);
+      row.querySelector('.unit-line-summary').textContent = q ? `مقدار ${q} × قیمت واحد ${moneyText(p)} = ${moneyText(q * p)} ریال` : '';
+      row.querySelector('.unit-line-summary').classList.toggle('hidden', !q);
+    };
+    const updateUnitTotal = () => {
+      let total = 0;
+      if (category.value === 'supply') {
+        document.querySelectorAll('.estimate-material-row').forEach(row => {
+          if (!row.querySelector('.estimate-material-check').checked) return;
+          total += (Number(row.querySelector('.estimate-required-quantity').value) || 0) * moneyNumber(row.dataset.estimateUnitPrice);
+        });
+      } else {
+        document.querySelectorAll('.secondary-wbs-row').forEach(row => {
+          if (!row.querySelector('.secondary-wbs-check').checked) return;
+          total += (Number(row.querySelector('.unit-quantity-value').value) || 0) * moneyNumber(row.querySelector('.unit-price-value').value);
+          updateUnitLine(row);
+        });
+      }
+      if (kind.value === 'unit_price') amount.value = moneyText(total);
+    };
+    const updateContractSections = () => {
+      const isSupply = category.value === 'supply';
+      const isOther = kind.value === 'cost_plus';
+      wbsFieldset.classList.toggle('hidden', isSupply || isOther);
+      estimateMaterialFieldset.classList.toggle('hidden', !isSupply);
+      document.querySelectorAll('.secondary-wbs-row').forEach(row => {
+        const check = row.querySelector('.secondary-wbs-check');
+        const share = row.querySelector('[name^="wbs_share_"]');
+        check.disabled = isSupply || isOther;
+        share.disabled = isSupply || isOther || !check.checked;
+      });
+      document.querySelectorAll('.estimate-material-row').forEach(row => {
+        const check = row.querySelector('.estimate-material-check');
+        const quantity = row.querySelector('.estimate-required-quantity');
+        check.disabled = !isSupply;
+        quantity.disabled = !isSupply || !check.checked;
+        quantity.required = isSupply && check.checked;
+      });
+    };
+    const updateContractType = () => {
+      const unitVisible = kind.value === 'unit_price';
+      updateContractSections();
+      unitPriceHint.classList.toggle('hidden', !unitVisible);
+      amount.required = true;
+      amount.readOnly = unitVisible;
+      amount.placeholder = unitVisible ? 'از جمع ردیف‌های فهرست‌بهایی محاسبه می‌شود' : 'مبلغ کل قرارداد (ریال)';
+      document.querySelectorAll('.secondary-wbs-row').forEach(row => {
+        const check = row.querySelector('.secondary-wbs-check');
+        const share = row.querySelector('[name^="wbs_share_"]');
+        check.disabled = category.value === 'supply' || kind.value === 'cost_plus';
+        share.disabled = category.value === 'supply' || kind.value === 'cost_plus' || !check.checked;
+        share.parentElement.classList.toggle('hidden', unitVisible);
+        share.required = kind.value === 'lump_sum' && check.checked;
+      });
+      if (unitVisible) updateUnitTotal();
+    };
+    kind.addEventListener('change', updateContractType);
+    category.addEventListener('change', () => { updateContractSections(); updateContractType(); });
+    updateContractType();
+    function updateEstimateMaterialSummary() {
+      let count = 0, total = 0;
+      document.querySelectorAll('.estimate-material-row').forEach(row => {
+        if (!row.querySelector('.estimate-material-check').checked) return;
+        count++;
+        total += (Number(row.querySelector('.estimate-required-quantity').value) || 0) * moneyNumber(row.dataset.estimateUnitPrice);
+      });
+      document.getElementById('estimate-material-total').textContent = count
+        ? `${count} قلم انتخاب‌شده — برآورد مبلغ اقلام: ${moneyText(total)} ریال`
+        : 'هنوز قلمی انتخاب نشده است.';
+    }
+    document.querySelectorAll('.estimate-material-row').forEach(row => {
+      const check = row.querySelector('.estimate-material-check');
+      const quantity = row.querySelector('.estimate-required-quantity');
+      check.addEventListener('change', () => { updateContractSections(); updateUnitTotal(); updateEstimateMaterialSummary(); });
+      quantity.addEventListener('input', () => { updateUnitTotal(); updateEstimateMaterialSummary(); });
+    });
+    updateEstimateMaterialSummary();
+
+    const closeUnitDialog = accepted => {
+      if (!activeUnitRow) return;
+      const checkbox = activeUnitRow.querySelector('.secondary-wbs-check');
+      if (accepted) {
+        const quantity = Number(quantityInput.value);
+        const price = moneyNumber(priceInput.value);
+        if (!Number.isFinite(quantity) || quantity <= 0) {
+          quantityInput.reportValidity();
+          return;
+        }
+        if (!Number.isFinite(price) || price <= 0) {
+          if (!priceInput.value) priceInput.reportValidity();
+          else alert('قیمت واحد باید بیشتر از صفر باشد.');
+          return;
+        }
+        if (percentInput.value !== '' && (!Number.isFinite(Number(percentInput.value)) || Number(percentInput.value) <= 0 || Number(percentInput.value) > 100)) {
+          percentInput.reportValidity();
+          return;
+        }
+        activeUnitRow.querySelector('.unit-quantity-value').value = quantity;
+        activeUnitRow.querySelector('.unit-price-value').value = price;
+      } else {
+        checkbox.checked = false;
+        activeUnitRow.querySelector('[name^="wbs_share_"]').disabled = true;
+      }
+      updateUnitLine(activeUnitRow);
+      updateUnitTotal();
+      unitDialog.close();
+      activeUnitRow = null;
+    };
+    document.getElementById('unit-price-save').addEventListener('click', () => closeUnitDialog(true));
+    document.getElementById('unit-price-cancel').addEventListener('click', () => closeUnitDialog(false));
+    quantityInput.addEventListener('input', () => {
+      const baseQuantity = Number(activeUnitRow?.dataset.defaultQuantity) || 0;
+      percentInput.value = baseQuantity > 0 && Number(quantityInput.value) > 0
+        ? (Number(quantityInput.value) * 100 / baseQuantity).toFixed(2).replace(/\.00$/, '') : '';
+      const total = (Number(quantityInput.value) || 0) * moneyNumber(priceInput.value);
+      document.getElementById('unit-contract-line-total').textContent = `${moneyText(total)} ریال`;
+    });
+    percentInput.addEventListener('input', () => {
+      const baseQuantity = Number(activeUnitRow?.dataset.defaultQuantity) || 0;
+      if (baseQuantity > 0 && percentInput.value !== '') quantityInput.value = (baseQuantity * Number(percentInput.value) / 100).toFixed(4).replace(/\.?0+$/, '');
+      const total = (Number(quantityInput.value) || 0) * moneyNumber(priceInput.value);
+      document.getElementById('unit-contract-line-total').textContent = `${moneyText(total)} ریال`;
+    });
+    priceInput.addEventListener('input', () => {
+      const total = (Number(quantityInput.value) || 0) * moneyNumber(priceInput.value);
+      document.getElementById('unit-contract-line-total').textContent = `${moneyText(total)} ریال`;
+    });
+    document.querySelectorAll('.secondary-wbs-row').forEach(row => {
+      const checkbox = row.querySelector('.secondary-wbs-check');
+      const share = row.querySelector('[name^="wbs_share_"]');
+      share.disabled = !checkbox.checked;
+      share.required = kind.value === 'lump_sum' && checkbox.checked;
+      checkbox.addEventListener('change', () => {
+        share.disabled = !checkbox.checked;
+        share.required = kind.value === 'lump_sum' && checkbox.checked;
+        if (kind.value === 'unit_price' && checkbox.checked) {
+          activeUnitRow = row;
+          document.getElementById('unit-price-dialog-title').textContent = `قیمت‌گذاری آیتم ${row.dataset.code}`;
+          document.getElementById('unit-price-dialog-activity').textContent = `${row.dataset.activity}${row.dataset.unit ? ` — واحد: ${row.dataset.unit}` : ''}`;
+          quantityInput.value = row.querySelector('.unit-quantity-value').value || row.dataset.defaultQuantity || '';
+          const baseQuantity = Number(row.dataset.defaultQuantity) || 0;
+          percentInput.value = baseQuantity > 0 && Number(quantityInput.value) > 0
+            ? (Number(quantityInput.value) * 100 / baseQuantity).toFixed(2).replace(/\.00$/, '') : '';
+          priceInput.value = row.querySelector('.unit-price-value').value || '';
+          document.getElementById('unit-contract-line-total').textContent = `${moneyText((Number(quantityInput.value) || 0) * moneyNumber(priceInput.value))} ریال`;
+          unitDialog.showModal();
+        } else updateUnitTotal();
+      });
+      updateUnitLine(row);
+    });
+    form.addEventListener('submit', event => {
+      if (category.value === 'supply' && kind.value === 'unit_price' && ![...document.querySelectorAll('.estimate-material-check:checked')].length) {
+        event.preventDefault();
+        alert('برای قرارداد واحدبهایی تأمین مصالح، دست‌کم یک قلم متره و مقدار موردنیاز آن را انتخاب کنید.');
+        return;
+      }
+      if (kind.value === 'unit_price' && [...document.querySelectorAll('.secondary-wbs-row .secondary-wbs-check:checked')]
+          .some(box => !(Number(box.closest('.secondary-wbs-row').querySelector('.unit-quantity-value').value) > 0))) {
+        event.preventDefault();
+        alert('برای همهٔ آیتم‌های فهرست‌بهایی انتخاب‌شده، مقدار و قیمت واحد را در پنجرهٔ هر آیتم ثبت کنید.');
+      }
+    });
+    let requestId = 0;
+    const calculateEnd = async () => {
+      const startValue = start.value.trim(), durationValue = duration.value.trim();
+      if (!startValue || !durationValue) { end.value = ''; return; }
+      const id = ++requestId;
+      try {
+        const response = await fetch(form.dataset.periodUrl, {method:'POST', headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'}, body:JSON.stringify({mode:'duration_days', start_date:startValue, duration_days:durationValue})});
+        const result = await response.json();
+        if (id !== requestId) return;
+        if (!response.ok) { end.value = ''; end.title = result.error || 'محاسبهٔ تاریخ پایان ممکن نشد.'; return; }
+        end.value = result.end_date || ''; end.title = '';
+      } catch (_) { end.value = ''; end.title = 'برای محاسبهٔ پایان، اتصال به برنامه را بررسی کنید.'; }
+    };
+    const changeDurationByFive = delta => {
+      const normalized = duration.value.replace(/[۰-۹٠-٩]/g, digit => '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(digit) % 10);
+      const current = Number(normalized) || 0;
+      duration.value = String(Math.max(1, current + delta));
+      duration.dispatchEvent(new Event('input', {bubbles: true}));
+      duration.dispatchEvent(new Event('change', {bubbles: true}));
+    };
+    document.getElementById('duration_plus_five').addEventListener('click', () => changeDurationByFive(5));
+    document.getElementById('duration_minus_five').addEventListener('click', () => changeDurationByFive(-5));
+    duration.addEventListener('keydown', event => {
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        event.preventDefault();
+        changeDurationByFive(event.key === 'ArrowUp' ? 5 : -5);
+      }
+    });
+    duration.addEventListener('input', () => { duration.value = duration.value.replace(/[^\d۰-۹٠-٩]/g, ''); });
+    start.addEventListener('change', calculateEnd); start.addEventListener('blur', calculateEnd);
+    duration.addEventListener('input', calculateEnd); duration.addEventListener('change', calculateEnd);
+    if (!end.value && duration.value && start.value) calculateEnd();
+  });
+});
+</script>
+{% endblock %}

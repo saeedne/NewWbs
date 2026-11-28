@@ -1,0 +1,145 @@
+{% extends 'layout.html' %}
+{% block title %}برنامه و منابع{% endblock %}
+
+{% block head_extra %}
+<style>
+    .wbs-chapter > summary { list-style: none; }
+    .wbs-chapter > summary::-webkit-details-marker { display: none; }
+    .wbs-toggle-icon::before { content: "+"; }
+    .wbs-chapter[open] .wbs-toggle-icon::before { content: "−"; }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="max-w-7xl mx-auto space-y-4">
+    <header class="mb-5">
+        <h1 class="text-2xl font-bold">برنامهٔ فعالیت‌ها و منابع</h1>
+        <p class="text-gray-600 mt-1">برای هر فعالیت WBS، بازهٔ زمانی، وضعیت و منابع موردنیاز را ثبت کنید. برای دیدن فعالیت‌های هر سرفصل، روی علامت + بزنید.</p>
+    </header>
+
+    {% for group in groups %}
+    {% set group_index = loop.index %}
+    <details class="wbs-chapter bg-white rounded-xl shadow border border-slate-200 overflow-hidden">
+        <summary class="flex items-center gap-3 cursor-pointer px-4 py-3 hover:bg-slate-50">
+            <span class="wbs-toggle-icon inline-flex items-center justify-center w-7 h-7 rounded-md bg-indigo-50 text-indigo-700 font-bold text-xl" aria-hidden="true"></span>
+            <span class="font-bold text-slate-800">{{ group.wbs_code }} — {{ group.activity }}</span>
+            <span class="mr-auto text-xs text-slate-500">{{ group.rows|length }} فعالیت</span>
+        </summary>
+
+        <div class="border-t border-slate-100 p-3 sm:p-4 space-y-4">
+            {% for row in group.rows %}
+            <article class="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
+                <h2 class="font-bold text-slate-800">{{ row.wbs_code }} — {{ row.activity }} <span class="text-sm font-normal text-gray-500">({{ row.total_quantity }} {{ row.unit or '' }})</span></h2>
+                <form action="{{ url_for('activity_plans') }}" method="post" class="grid md:grid-cols-5 gap-2 items-end">
+                    <input type="hidden" name="action" value="save_plan">
+                    <input type="hidden" name="wbs_code" value="{{ row.wbs_code }}">
+                    {% if row.is_chapter %}
+                    <label class="text-sm">شروع سرفصل (اولین شروع زیر‌فصل)
+                        <input value="{{ row.planned_start_jalali or '—' }}" readonly aria-readonly="true" class="border rounded p-2 w-full bg-slate-100 text-slate-600 cursor-not-allowed">
+                    </label>
+                    <label class="text-sm">پایان سرفصل (آخرین پایان زیر‌فصل)
+                        <input value="{{ row.planned_end_jalali or '—' }}" readonly aria-readonly="true" class="border rounded p-2 w-full bg-slate-100 text-slate-600 cursor-not-allowed">
+                    </label>
+                    {% else %}
+                    <label class="text-sm">شروع شمسی
+                        <input id="plan_start_{{ group_index }}_{{ loop.index }}" name="planned_start" value="{{ row.planned_start_jalali }}" placeholder="۱۴۰۵/۰۱/۰۱" autocomplete="off" class="jalali-plan-date border rounded p-2 w-full">
+                    </label>
+                    <label class="text-sm">پایان شمسی
+                        <input id="plan_end_{{ group_index }}_{{ loop.index }}" name="planned_end" value="{{ row.planned_end_jalali }}" placeholder="۱۴۰۵/۰۱/۳۰" autocomplete="off" class="jalali-plan-date border rounded p-2 w-full">
+                    </label>
+                    {% endif %}
+                    <label class="text-sm">وضعیت برنامه
+                        <select name="status" class="border rounded p-2 w-full">{% for value,label in plan_statuses %}<option value="{{ value }}" {% if row.status==value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+                    </label>
+                    <input name="notes" value="{{ row.notes or '' }}" placeholder="یادداشت برنامه" class="border rounded p-2">
+                    <button class="bg-teal-700 hover:bg-teal-800 text-white rounded p-2">ذخیره برنامه</button>
+                </form>
+
+                {% if row.status and not row.is_chapter %}
+                <div class="border-t pt-3">
+                    <h3 class="font-semibold mb-2">منابع برنامه</h3>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full text-sm">
+                            <tbody>
+                            {% for r in row.resources %}
+                                <tr class="border-t">
+                                    <td class="p-2">{{ dict(resource_types).get(r.resource_type,r.resource_type) }}</td>
+                                    <td class="p-2">{{ r.resource_name }}</td>
+                                    <td class="p-2">{{ r.quantity }} {{ r.unit }}</td>
+                                    <td class="p-2">{{ '{:,.0f}'.format(r.quantity*r.unit_price) }} ریال</td>
+                                    <td class="p-2">
+                                        <details>
+                                            <summary class="text-blue-700 cursor-pointer">ویرایش / حذف</summary>
+                                            <form action="{{ url_for('activity_plans') }}" method="post" class="grid gap-2 p-2">
+                                                <input type="hidden" name="action" value="edit_resource">
+                                                <input type="hidden" name="wbs_code" value="{{ row.wbs_code }}">
+                                                <input type="hidden" name="resource_id" value="{{ r.id }}">
+                                                <select name="resource_type">{% for value,label in resource_types %}<option value="{{ value }}" {% if r.resource_type==value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+                                                <input name="resource_name" required value="{{ r.resource_name }}">
+                                                <input name="unit" value="{{ r.unit or '' }}" placeholder="واحد">
+                                                <input name="quantity" type="number" step="0.0001" min="0" value="{{ r.quantity }}">
+                                                <input name="unit_price" type="number" min="0" step="0.01" value="{{ r.unit_price }}">
+                                                <input name="resource_notes" value="{{ r.notes or '' }}" placeholder="یادداشت">
+                                                <button class="bg-gray-800 text-white p-2 rounded">ذخیره منبع</button>
+                                            </form>
+                                            <form action="{{ url_for('activity_plans') }}" method="post" onsubmit="return confirm('این منبع برنامه حذف شود؟')">
+                                                <input type="hidden" name="action" value="delete_resource">
+                                                <input type="hidden" name="wbs_code" value="{{ row.wbs_code }}">
+                                                <input type="hidden" name="resource_id" value="{{ r.id }}">
+                                                <button class="text-red-700">حذف</button>
+                                            </form>
+                                        </details>
+                                    </td>
+                                </tr>
+                            {% else %}
+                                <tr><td class="p-2 text-gray-500">منبعی ثبت نشده است.</td></tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <form action="{{ url_for('activity_plans') }}" method="post" class="grid md:grid-cols-6 gap-2 mt-3">
+                        <input type="hidden" name="action" value="add_resource">
+                        <input type="hidden" name="wbs_code" value="{{ row.wbs_code }}">
+                        <select name="resource_type" class="border rounded p-2">{% for value,label in resource_types %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+                        <input name="resource_name" required placeholder="نام منبع" class="border rounded p-2">
+                        <input name="unit" placeholder="واحد" class="border rounded p-2">
+                        <input name="quantity" type="number" step="0.0001" min="0" placeholder="مقدار" class="border rounded p-2">
+                        <input name="unit_price" type="number" step="0.01" min="0" placeholder="نرخ تخمینی" class="border rounded p-2">
+                        <button class="bg-teal-700 text-white rounded p-2">افزودن منبع</button>
+                    </form>
+                </div>
+                {% endif %}
+            </article>
+            {% endfor %}
+        </div>
+    </details>
+    {% else %}
+    <p class="bg-white p-5 rounded">ابتدا فعالیت‌های WBS پروژه را تعریف کنید.</p>
+    {% endfor %}
+</section>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (typeof kamaDatepicker !== 'function') return;
+    document.querySelectorAll('.wbs-chapter').forEach(function (chapter) {
+        chapter.addEventListener('toggle', function () {
+            if (!chapter.open) return;
+            chapter.querySelectorAll('.jalali-plan-date:not([data-calendar-ready])').forEach(function (input) {
+                kamaDatepicker(input.id, {
+                    forceSelected: true,
+                    buttonsColor: 'red',
+                    forceFarsiDigits: true,
+                    markToday: true,
+                    markHolidays: true,
+                    gotoToday: true,
+                    closeAfterSelect: true
+                });
+                input.dataset.calendarReady = 'true';
+            });
+        });
+    });
+});
+</script>
+{% endblock %}

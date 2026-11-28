@@ -1,0 +1,145 @@
+{% extends 'layout.html' %}
+{% block title %}گزارش یکپارچه پروژه{% endblock %}
+
+{% block content %}
+<section id="project-report-page" class="mx-auto max-w-7xl space-y-5 sm:space-y-6">
+  <header>
+    <h1 class="text-xl font-bold sm:text-2xl">گزارش یکپارچهٔ پروژه</h1>
+    <p class="mt-1 text-sm leading-6 text-gray-600">پیشرفت فیزیکی از اجرای تأییدشده یا درصد دستی WBS محاسبه می‌شود. هر پرداخت قرارداد فقط یک‌بار در تحقق‌یافته منظور می‌شود؛ اتصال مستقیم پرداخت به WBS اولویت دارد و پرداخت عمومی قرارداد بر اساس سهم‌های WBS آن تخصیص می‌یابد. سهم تخصیص‌نیافته در جمع کل باقی می‌ماند.</p>
+  </header>
+
+  {% if can_permission('project_management_reports.export') %}
+  <div id="report-actions" class="flex flex-col gap-2 sm:flex-row sm:items-center">
+    <a href="{{ url_for('project_management_reports', export='xlsx') }}" class="rounded-lg bg-emerald-700 px-4 py-3 text-center text-sm text-white">دانلود خروجی اکسل</a>
+    <button type="button" onclick="window.print()" class="rounded-lg bg-indigo-700 px-4 py-3 text-sm text-white">چاپ / ذخیره به PDF</button>
+    <span class="text-xs text-gray-500">در پنجرهٔ چاپ، گزینهٔ «ذخیره به‌صورت PDF» را انتخاب کنید.</span>
+  </div>
+  {% endif %}
+
+  <div class="report-summary-grid grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div class="rounded-xl bg-white p-4 shadow"><span class="text-gray-500">پیشرفت فیزیکی وزنی</span><div class="text-2xl font-bold text-blue-700">{{ '%.1f'|format(physical) }}٪</div></div>
+    <div class="rounded-xl bg-white p-4 shadow"><span class="text-gray-500">جمع برآورد فعال</span><div class="text-xl font-bold">{{ '{:,.0f}'.format(estimate_total) }} ریال</div>{% if estimate_version %}<small>نسخه {{ estimate_version.version_no }}</small>{% else %}<small>نسخهٔ فعال نداریم</small>{% endif %}</div>
+    <div class="rounded-xl bg-white p-4 shadow"><span class="text-gray-500">پیشرفت مالی بر مبنای ارزش کار</span><div class="text-xl font-bold">{{ '{:,.0f}'.format(earned_total) }} ریال</div><small>{{ '%.1f'|format(earned_percent) }}٪ از برآورد فعال</small></div>
+    <div class="rounded-xl bg-white p-4 shadow"><span class="text-gray-500">کل هزینه پروژه تاکنون</span><div class="text-xl font-bold">{{ '{:,.0f}'.format(actual_total) }} ریال</div><small>{{ '%.1f'|format(actual_cost_percent) }}٪ از برآورد فعال</small></div>
+    <div class="rounded-xl bg-white p-4 shadow"><span class="text-gray-500">پرداخت ثبت‌شده</span><div class="text-xl font-bold">{{ '{:,.0f}'.format(paid_total) }} ریال</div></div>
+    <div class="rounded-xl bg-white p-4 shadow"><span class="text-gray-500" title="جمع هزینه‌های تخصیص‌یافته به سطرهای WBS؛ این عنوان به‌تنهایی به معنی تأیید اجرای فیزیکی نیست.">هزینه‌های متصل به پیشرفت فیزیکی</span><div class="text-xl font-bold">{{ '{:,.0f}'.format(wbs_actual_total) }} ریال</div></div>
+    <div class="rounded-xl bg-white p-4 shadow"><span class="text-gray-500" title="مابه‌التفاوت کل هزینه پروژه تاکنون و هزینه‌های متصل به سطرهای WBS.">هزینه‌های جانبی و غیر از WBS</span><div class="text-xl font-bold">{{ '{:,.0f}'.format(non_wbs_actual) }} ریال</div><small>پرداخت بدون WBS: {{ '{:,.0f}'.format(unallocated_paid) }} ریال</small></div>
+    <div class="rounded-xl bg-white p-4 shadow"><span class="text-gray-500" title="جمع فیلد مانده ثبت‌شده در رسیدهای تنخواه پروژه؛ مانده‌های منفیِ اعتباری از جمع کم می‌شوند.">مانده بدهی روز</span><div class="text-xl font-bold">{{ '{:,.0f}'.format(remaining_debt_total) }} ریال</div><small>بر اساس مانده‌های ثبت‌شده در رسیدها</small></div>
+  </div>
+
+  <p class="rounded-lg bg-blue-50 p-3 text-sm leading-6 text-blue-900">کل هزینه پروژه تاکنون = هزینه‌های متصل به سطرهای WBS ({{ '{:,.0f}'.format(wbs_actual_total) }} ریال) + هزینه‌های جانبی و غیر از WBS ({{ '{:,.0f}'.format(non_wbs_actual) }} ریال). پرداخت ثبت‌شده زیرمجموعهٔ هزینهٔ تحقق‌یافته است و نباید دوباره با آن جمع شود.</p>
+  {% if overpaid_receipt_count %}<div class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm leading-6 text-amber-900">{{ overpaid_receipt_count }} رسید، مجموعاً {{ '{:,.0f}'.format(overpaid_receipt_amount) }} ریال پرداخت بیشتر از مبلغ کل دارند. برای جلوگیری از کمتر نشان‌دادن هزینهٔ تحقق‌یافته، پرداخت ثبت‌شده در محاسبه لحاظ شده است؛ رکوردها را در <a class="font-bold underline" href="{{ url_for('petty_cash_reports') }}">گزارش هزینه‌ها</a> اصلاح کنید.</div>{% endif %}
+
+  <div class="rounded-xl bg-white p-4 shadow">
+    <h2 class="font-bold">تعهدات ثبت‌شده</h2>
+    <p class="mt-2">جمع قراردادهای فرعی فعال و هزینه‌های متعهدشده: <b>{{ '{:,.0f}'.format(commitment_total) }} ریال</b></p>
+    <p class="mt-1 text-sm leading-6 text-gray-500">تعهد قراردادها در سطح کل پروژه گزارش می‌شود؛ برای جلوگیری از تخصیص ساختگی، مبلغ قرارداد میان چند فعالیت WBS تقسیم نشده است. هزینه‌های بدون فعالیت مشخص نیز جداگانه نمایش داده می‌شوند.</p>
+  </div>
+
+  <div class="overflow-hidden rounded-xl bg-white shadow">
+    <h2 class="p-4 font-bold">وضعیت هر فعالیت WBS</h2>
+    <p class="px-4 pb-3 text-xs text-gray-500">برای نمایش زیرآیتم‌های هر سرفصل، علامت + را انتخاب کنید.</p>
+    <p class="px-4 pb-3 text-xs text-gray-500">متره مستقل ثبت می‌شود و مبلغ آن به‌طور خودکار به WBS تخصیص نمی‌یابد؛ بنابراین ستون برآورد تخصیص‌یافته تا زمان تخصیص دستی خالی است.</p>
+    <div class="report-table-container w-full overflow-x-auto overscroll-x-contain">
+      <table class="w-full text-sm" style="min-width: 1120px">
+        <thead class="bg-gray-50"><tr>
+          <th class="p-2 text-right">WBS / فعالیت</th><th class="p-2 text-right">مقدار مصوب</th>
+          <th class="p-2 text-right">انجام‌شده</th><th class="p-2 text-right">فیزیکی</th>
+          <th class="p-2 text-right">برآورد تخصیص‌یافته</th><th class="p-2 text-right">هزینه تحقق‌یافته</th>
+          <th class="p-2 text-right">پیشرفت مالی</th><th class="p-2 text-right">پرداخت</th>
+          <th class="p-2 text-right">برنامه</th>
+        </tr></thead>
+        <tbody>
+          {% for r in rows %}
+          <tr data-report-wbs-row data-wbs-code="{{ r.wbs_code }}" data-wbs-level="{{ r.wbs_level }}" class="border-t align-top {% if r.wbs_level > 0 %}report-wbs-hidden{% endif %}">
+            <td class="break-words p-2" style="padding-right: {{ 8 + (r.wbs_level * 22) }}px">
+              {% if r.has_children %}<button type="button" class="report-wbs-toggle" data-code="{{ r.wbs_code }}" aria-expanded="false" aria-label="نمایش زیرآیتم‌ها" title="نمایش زیرآیتم‌ها">+</button>{% endif %}
+              <span class="font-semibold">{{ r.wbs_code }} — {{ r.activity }}</span>
+            </td>
+            <td class="whitespace-nowrap p-2">{{ r.total_quantity }} {{ r.unit or '' }}</td>
+            <td class="whitespace-nowrap p-2">{{ r.executed_quantity }} {{ r.unit or '' }}</td>
+            <td class="whitespace-nowrap p-2">{{ '%.1f'|format(r.physical_percent) }}٪</td>
+            <td class="whitespace-nowrap p-2">{{ '{:,.0f}'.format(r.estimate_amount) if r.estimate_amount is not none else '—' }}</td>
+            <td class="whitespace-nowrap p-2">{{ '{:,.0f}'.format(r.actual_cost) }}</td>
+            <td class="whitespace-nowrap p-2">{{ ('%.1f'|format(r.financial_progress_percent) ~ '٪') if r.financial_progress_percent is not none else '—' }}</td>
+            <td class="whitespace-nowrap p-2">{{ '{:,.0f}'.format(r.paid_cost) }}</td>
+            <td class="whitespace-nowrap p-2">{{ r.planned_start_jalali or '—' }} تا {{ r.planned_end_jalali or '—' }}</td>
+          </tr>
+          {% else %}<tr><td colspan="9" class="p-4">WBS ثبت نشده است.</td></tr>{% endfor %}
+        </tbody>
+        <tfoot class="bg-gray-50 font-bold"><tr><td colspan="5" class="p-2">جمع هزینه‌های WBS</td><td class="p-2">{{ '{:,.0f}'.format(wbs_actual_total) }}</td><td class="p-2">—</td><td class="p-2">{{ '{:,.0f}'.format(wbs_paid_total) }}</td><td class="p-2">—</td></tr></tfoot>
+      </table>
+    </div>
+  </div>
+
+  <div class="rounded-xl bg-white p-4 shadow">
+    <h2 class="mb-3 font-bold">فعالیت‌های بعدی برنامه</h2>
+    {% for r in next_rows %}<div class="border-t py-2"><b>{{ r.wbs_code }} — {{ r.activity }}</b><div class="mt-1 flex flex-col gap-1 text-sm sm:flex-row sm:flex-wrap sm:gap-3"><span>شروع برنامه: {{ r.planned_start_jalali or 'تعیین‌نشده' }}</span><span>{{ {'planned':'برنامه‌ریزی‌شده','in_progress':'در حال اجرا','blocked':'متوقف'}.get(r.status,r.status) }}</span></div><div class="mt-1 text-sm leading-6 text-gray-600">منابع: {% for resource in r.resources %}{{ resource.resource_name }}: {{ resource.quantity }} {{ resource.unit or '' }}{% if not loop.last %}، {% endif %}{% else %}ثبت نشده{% endfor %} | هزینهٔ پیش‌بینی‌شدهٔ منابع: {{ '{:,.0f}'.format(r.resource_estimate) }} ریال</div></div>{% else %}<p class="text-gray-500">برای فعالیت‌ها هنوز برنامه‌ای ثبت نشده است.</p>{% endfor %}
+  </div>
+</section>
+
+<style>
+  .report-wbs-hidden { display: none; }
+  .report-wbs-toggle { display:inline-flex; width:24px; height:24px; margin-left:6px; align-items:center; justify-content:center; border:1px solid #d1d5db; border-radius:5px; background:#f3f4f6; color:#374151; font-weight:700; cursor:pointer; vertical-align:middle; }
+  .report-wbs-toggle:hover { background:#e5e7eb; }
+  @media print {
+    @page { size: A4 landscape; margin: 10mm; }
+    body { background: #fff !important; color: #111827 !important; }
+    #pwaInstallButton, #report-actions, .message-box,
+    .container > div.text-right.text-sm.text-gray-600.py-1.mb-3,
+    .container > div.flex.justify-center.mb-6 { display: none !important; }
+    .container { width: auto !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
+    main { margin: 0 !important; }
+    #project-report-page { max-width: none !important; gap: 8px !important; }
+    #project-report-page > header p { font-size: 8pt !important; }
+    .report-summary-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 5px !important; }
+    .report-summary-grid > div, #project-report-page > div.rounded-xl { box-shadow: none !important; border: 1px solid #aaa !important; padding: 6px !important; break-inside: avoid; }
+    .report-summary-grid .text-xl, .report-summary-grid .text-2xl { font-size: 9pt !important; }
+    .report-table-container { overflow: visible !important; }
+    .report-table-container table { width: 100% !important; min-width: 0 !important; font-size: 7pt !important; }
+    .report-table-container th, .report-table-container td { padding: 3px !important; }
+    .report-wbs-hidden { display: table-row !important; }
+    .report-wbs-toggle { display: none !important; }
+    tr { break-inside: avoid; }
+  }
+</style>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const rows = Array.from(document.querySelectorAll('[data-report-wbs-row]'));
+  const descendantsOf = code => rows.filter(row => row.dataset.wbsCode.startsWith(`${code}.`));
+  const resetBranch = code => {
+    descendantsOf(code).forEach(row => {
+      row.classList.add('report-wbs-hidden');
+      const button = row.querySelector('.report-wbs-toggle');
+      if (button) {
+        button.textContent = '+';
+        button.setAttribute('aria-expanded', 'false');
+        button.setAttribute('aria-label', 'نمایش زیرآیتم‌ها');
+      }
+    });
+  };
+
+  document.querySelectorAll('.report-wbs-toggle').forEach(button => {
+    button.addEventListener('click', () => {
+      const code = button.dataset.code;
+      const parent = button.closest('[data-report-wbs-row]');
+      const nextExpanded = button.getAttribute('aria-expanded') !== 'true';
+      if (!nextExpanded) {
+        resetBranch(code);
+      } else {
+        const nextLevel = Number(parent.dataset.wbsLevel) + 1;
+        descendantsOf(code).forEach(row => {
+          if (Number(row.dataset.wbsLevel) === nextLevel) row.classList.remove('report-wbs-hidden');
+        });
+      }
+      button.textContent = nextExpanded ? '−' : '+';
+      button.setAttribute('aria-expanded', String(nextExpanded));
+      button.setAttribute('aria-label', nextExpanded ? 'بستن زیرآیتم‌ها' : 'نمایش زیرآیتم‌ها');
+    });
+  });
+});
+</script>
+{% endblock %}

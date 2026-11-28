@@ -1,0 +1,1406 @@
+{% extends "layout.html" %}
+
+{% block title %}داشبورد{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="/static/kamadatepicker.min.css">
+
+<style>
+    .dashboard-card {
+        min-height: 260px;
+    }
+</style>
+{% endblock %}
+
+
+{% block content %}
+
+<header class="text-center mb-6">
+    <h1 class="text-2xl sm:text-3xl font-bold text-gray-800 mb-1">
+        داشبورد مدیریتی
+    </h1>
+
+    <p class="text-gray-500 text-sm">
+       نمایش سریع اطلاعات
+    </p>
+</header>
+
+{% if can_any_permission() %}
+
+{% if can_permission('admin_dashboard.view') %}
+<div class="flex justify-center gap-2 mb-6">
+
+    <a href="/admin_dashboard"
+       class="bg-green-600 text-white text-sm font-semibold py-2 px-4 rounded-lg shadow-md hover:bg-amber-900 transition duration-300">
+        رفتن به داشبورد مدیریت
+    </a>
+
+</div>
+{% endif %}
+
+{% if not dashboard_cards and not (dashboard_summary.visible or dashboard_sections.petty_cash or dashboard_sections.daily_workers or dashboard_sections.project_progress) %}
+<div class="bg-gray-50 border rounded-lg p-4 text-center text-gray-600">برای نمایش کارت‌های داشبورد، مجوز دیدن کارت و مجوز مشاهدهٔ همان بخش را در نقش خود فعال کنید.</div>
+{% endif %}
+
+{% endif %}
+
+{% if dashboard_cards %}
+<section class="mb-7" aria-label="بخش‌های سامانه">
+    <div class="mb-3 flex items-center justify-between">
+        <h2 class="text-lg font-extrabold text-slate-800">بخش‌های سامانه</h2>
+        <span class="text-xs text-slate-500">{{ dashboard_cards|length }} بخش در دسترس</span>
+    </div>
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        {% for card in dashboard_cards %}
+        <a href="{{ card.url }}" class="group rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md">
+            <div class="mb-3 flex items-center justify-between">
+                <span class="rounded-lg px-3 py-2 text-sm font-bold {{ card.style }}">{{ loop.index|string|replace('0','۰')|replace('1','۱')|replace('2','۲')|replace('3','۳')|replace('4','۴')|replace('5','۵')|replace('6','۶')|replace('7','۷')|replace('8','۸')|replace('9','۹') }}</span>
+                <span class="text-slate-400 transition group-hover:-translate-x-1 group-hover:text-indigo-600">←</span>
+            </div>
+            <h3 class="font-bold text-slate-800 group-hover:text-indigo-700">{{ card.title }}</h3>
+            <p class="mt-1 min-h-10 text-sm leading-6 text-slate-500">{{ card.description }}</p>
+            <div class="mt-3 text-xs font-semibold text-indigo-600">ورود به بخش</div>
+        </a>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+
+
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+
+    <!-- گزارش هزینه‌ها -->
+
+    {% if dashboard_sections.petty_cash %}
+
+    <section class="dashboard-card bg-white p-6 rounded-lg shadow-2xl border border-gray-200">
+
+        <div class="flex items-center justify-between mb-4">
+
+            <a href="/petty_cash_reports"
+               class="text-xl font-bold text-gray-800 hover:text-indigo-600 transition">
+                گزارش هزینه‌ها
+            </a>
+
+            {% if dashboard_actions.petty_cash %}
+
+            <a href="/petty_cash"
+               class="text-sm font-semibold text-indigo-600 hover:text-indigo-800">
+                ثبت هزینه ←
+            </a>
+
+            {% endif %}
+
+        </div>
+
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+
+            <div>
+
+                <label for="petty_cash_start_date"
+                       class="block text-sm font-medium text-gray-700 mb-1">
+                    تاریخ شروع:
+                </label>
+
+                <input id="petty_cash_start_date"
+                       type="text"
+                       placeholder="تاریخ شروع"
+                       class="w-full p-2 border rounded-lg">
+
+            </div>
+
+
+            <div>
+
+                <label for="petty_cash_end_date"
+                       class="block text-sm font-medium text-gray-700 mb-1">
+                    تاریخ پایان:
+                </label>
+
+                <input id="petty_cash_end_date"
+                       type="text"
+                       placeholder="تاریخ پایان"
+                       class="w-full p-2 border rounded-lg">
+
+            </div>
+
+        </div>
+
+
+        <button id="show_petty_cash_chart_btn"
+                class="w-full bg-indigo-600 text-white py-2 rounded-lg hover:bg-indigo-700">
+
+            نمایش نمودار
+
+        </button>
+
+
+        <div id="petty_cash_chart_container"
+             class="h-52 mt-4">
+
+            <p class="text-center text-gray-500">
+                در حال آماده‌سازی اطلاعات...
+            </p>
+
+        </div>
+
+    </section>
+
+    {% endif %}
+
+
+
+    <!-- گزارش نفرات روزمزد -->
+
+    {% if dashboard_sections.daily_workers %}
+
+    <section class="dashboard-card bg-white p-6 rounded-lg shadow-2xl border border-gray-200">
+
+        <div class="flex items-center justify-between mb-4">
+
+            <a href="/daily_worker_reports"
+               class="text-xl font-bold text-gray-800 hover:text-indigo-600 transition">
+                گزارش نفرات
+            </a>
+
+            {% if dashboard_actions.daily_workers %}
+
+            <a href="/daily_worker"
+               class="text-sm font-semibold text-indigo-600 hover:text-indigo-800">
+                ثبت نفرات ←
+            </a>
+
+            {% endif %}
+
+        </div>
+
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+
+            <div>
+
+                <label for="daily_worker_start_date"
+                       class="block text-sm font-medium text-gray-700 mb-1">
+                    تاریخ شروع:
+                </label>
+
+                <input id="daily_worker_start_date"
+                       type="text"
+                       placeholder="تاریخ شروع"
+                       class="w-full p-2 border rounded-lg">
+
+            </div>
+
+
+            <div>
+
+                <label for="daily_worker_end_date"
+                       class="block text-sm font-medium text-gray-700 mb-1">
+                    تاریخ پایان:
+                </label>
+
+                <input id="daily_worker_end_date"
+                       type="text"
+                       placeholder="تاریخ پایان"
+                       class="w-full p-2 border rounded-lg">
+
+            </div>
+
+        </div>
+
+
+        <button id="show_daily_worker_report_btn"
+                class="w-full bg-indigo-600 text-white py-2 rounded-lg hover:bg-indigo-700">
+
+            نمایش گزارش
+
+        </button>
+
+
+        <div id="daily_worker_report_container"
+             class="max-h-52 overflow-auto mt-4">
+
+            <p class="text-center text-gray-500">
+                در حال آماده‌سازی اطلاعات...
+            </p>
+
+        </div>
+
+    </section>
+
+    {% endif %}
+
+
+
+    </div>
+
+
+<!-- ===================================================== -->
+<!-- پیشرفت فیزیکی پروژه -->
+<!-- ===================================================== -->
+
+{% if dashboard_sections.project_progress %}
+
+<section class="mt-6 bg-white p-6 rounded-lg shadow-2xl border border-gray-200">
+
+    <div class="flex items-center justify-between mb-4">
+
+        <a href="/project_progress"
+           class="text-xl font-bold text-gray-800 hover:text-indigo-600 transition">
+            پیشرفت فیزیکی پروژه
+        </a>
+
+        {% if dashboard_actions.project_wbs %}
+
+        <a href="/project_wbs"
+           class="text-sm font-semibold text-indigo-600 hover:text-indigo-800">
+            مدیریت ساختار شکست ←
+        </a>
+
+        {% endif %}
+
+    </div>
+
+
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-5 text-center">
+
+        <div class="bg-indigo-50 p-3 rounded-lg">
+
+            <div id="project-progress-value"
+                 class="text-2xl font-bold">
+                ۰٪
+            </div>
+
+            <div class="text-xs">
+                پیشرفت کل پروژه
+            </div>
+
+        </div>
+
+
+        <div class="bg-blue-50 p-3 rounded-lg">
+
+            <div id="project-weight-value"
+                 class="text-2xl font-bold">
+                ۰٪
+            </div>
+
+            <div class="text-xs">
+                مجموع وزن WBS
+            </div>
+
+        </div>
+
+
+        <div class="bg-green-50 p-3 rounded-lg">
+
+            <div id="project-wbs-items"
+                 class="text-2xl font-bold">
+                ۰
+            </div>
+
+            <div class="text-xs">
+                تعداد آیتم‌ها
+            </div>
+
+        </div>
+
+
+        <div class="bg-yellow-50 p-3 rounded-lg">
+
+            <div id="project-active-items"
+                 class="text-2xl font-bold">
+                ۰
+            </div>
+
+            <div class="text-xs">
+                آیتم‌های دارای پیشرفت
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+        <div class="h-72">
+
+            <canvas id="dashboardProjectProgressDonut"></canvas>
+
+        </div>
+
+
+        <div class="h-72">
+
+            <canvas id="dashboardProjectProgressBar"></canvas>
+
+        </div>
+
+    </div>
+
+</section>
+
+{% endif %}
+
+
+{% if dashboard_summary.visible %}
+<section class="mb-7 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-l from-indigo-50 via-white to-white px-5 py-4 sm:px-6">
+        <div><p class="text-xs font-semibold text-indigo-600">نمای کلی پروژه</p><h2 class="mt-1 text-lg font-extrabold text-slate-800">{{ session.get('active_project_name', 'پروژه فعال') }}</h2></div>
+        <div class="flex flex-wrap gap-2">
+            <a href="{{ url_for('parties_directory') }}" class="rounded-lg border border-indigo-200 bg-white px-4 py-2 text-sm font-semibold text-indigo-700 shadow-sm transition hover:bg-indigo-50">فهرست متعاملین</a>
+            {% if can_permission('project_management_reports.view') %}<a href="{{ url_for('project_management_reports') }}" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700">گزارش یکپارچه پروژه ←</a>{% endif %}
+        </div>
+    </div>
+    <div class="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4 sm:p-5">
+        {% if dashboard_summary.can_progress %}<a href="/project_progress" class="rounded-xl border border-indigo-100 bg-indigo-50/70 p-4 transition hover:-translate-y-0.5 hover:shadow-md"><div class="text-xs font-medium text-indigo-700">پیشرفت فیزیکی</div><div class="mt-2 text-2xl font-extrabold text-slate-800">{{ '{:,.1f}'.format(dashboard_summary.progress or 0) }}٪</div><div class="mt-1 text-xs text-slate-500">وزن‌دار بر اساس فعالیت‌های WBS</div></a>{% endif %}
+        {% if dashboard_summary.can_wbs %}<a href="/project_wbs" class="rounded-xl border border-sky-100 bg-sky-50/70 p-4 transition hover:-translate-y-0.5 hover:shadow-md"><div class="text-xs font-medium text-sky-700">آیتم‌های ساختار شکست</div><div class="mt-2 text-2xl font-extrabold text-slate-800">{{ '{:,.0f}'.format(dashboard_summary.wbs_count or 0) }}</div><div class="mt-1 text-xs text-slate-500">تعداد فعالیت‌های ثبت‌شده در WBS</div></a>{% endif %}
+        {% if dashboard_summary.can_contract %}<a href="{{ url_for('project_contracts') }}" class="rounded-xl border border-emerald-100 bg-emerald-50/70 p-4 transition hover:-translate-y-0.5 hover:shadow-md"><div class="text-xs font-medium text-emerald-700">قراردادهای اصلی فعال</div><div class="mt-2 text-2xl font-extrabold text-slate-800">{{ '{:,.0f}'.format(dashboard_summary.contract_count or 0) }}</div></a>{% endif %}
+        {% if dashboard_summary.can_estimate %}<a href="{{ url_for('estimates') }}" class="rounded-xl border border-amber-100 bg-amber-50/70 p-4 transition hover:-translate-y-0.5 hover:shadow-md"><div class="text-xs font-medium text-amber-700">برآورد فعال پروژه</div><div class="mt-2 text-xl font-extrabold text-slate-800">{{ '{:,.0f}'.format(dashboard_summary.estimate_amount or 0) }}</div></a>{% endif %}
+        {% if dashboard_summary.can_secondary_contracts %}<a href="{{ url_for('secondary_contracts') }}" class="rounded-xl border border-violet-100 bg-violet-50/70 p-4 transition hover:-translate-y-0.5 hover:shadow-md"><div class="text-xs font-medium text-violet-700">قراردادهای فرعی فعال</div><div class="mt-2 text-2xl font-extrabold text-slate-800">{{ '{:,.0f}'.format(dashboard_summary.secondary_count or 0) }}</div><div class="mt-1 text-xs text-slate-500">مبلغ کل: {{ '{:,.0f}'.format(dashboard_summary.secondary_amount or 0) }} ریال</div></a>{% endif %}
+    </div>
+    {% if dashboard_summary.can_plans %}<div class="border-t border-slate-100 px-4 py-4 sm:px-5"><div class="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <div><div class="mb-3 flex items-center justify-between gap-3"><h3 class="font-bold text-slate-800">فعالیت‌های بعدی برنامه</h3><a href="{{ url_for('activity_plans') }}" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800">مشاهده برنامه ←</a></div>
+            {% if dashboard_summary.upcoming %}<div class="space-y-2">{% for task in dashboard_summary.upcoming %}<div class="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2.5"><div class="min-w-0"><div class="truncate text-sm font-semibold text-slate-700">{{ task.activity }}</div><div class="mt-1 text-xs text-slate-500">WBS {{ task.wbs_code }}</div></div><span class="shrink-0 rounded-md bg-white px-2 py-1 text-xs text-slate-600">{{ task.planned_start_jalali }}</span></div>{% endfor %}</div>{% else %}<p class="rounded-lg bg-slate-50 p-3 text-sm text-slate-500">فعالیت برنامه‌ریزی‌شدهٔ باز برای نمایش وجود ندارد.</p>{% endif %}
+        </div>
+        <div><div class="mb-3 flex items-center justify-between gap-3"><h3 class="font-bold text-slate-800">۳ فعالیت اخیر (انجام‌شده یا در حال اجرا)</h3></div>
+            {% if dashboard_summary.recent_activities %}<div class="space-y-2">{% for task in dashboard_summary.recent_activities %}<div class="flex items-center justify-between gap-3 rounded-lg bg-emerald-50/70 px-3 py-2.5"><div class="min-w-0"><div class="truncate text-sm font-semibold text-slate-700">{{ task.activity }}</div><div class="mt-1 text-xs text-slate-500">WBS {{ task.wbs_code }} · {{ task.status_label }}</div></div><span class="shrink-0 rounded-md bg-white px-2 py-1 text-xs text-slate-600">{{ task.updated_at_jalali }}</span></div>{% endfor %}</div>{% else %}<p class="rounded-lg bg-slate-50 p-3 text-sm text-slate-500">هنوز فعالیت انجام‌شده یا در حال اجرایی ثبت نشده است.</p>{% endif %}
+        </div>
+    </div></div>{% endif %}
+</section>
+{% endif %}
+
+{% endblock %}
+
+
+
+{% block scripts_extra %}
+
+<script src="/static/jquery.min.js"></script>
+<script src="/static/kamadatepicker.min.js"></script>
+<script src="/static/chart.min.js"></script>
+
+
+<script>
+
+document.addEventListener('DOMContentLoaded', () => {
+
+
+    /* ========================================================
+       تبدیل ارقام فارسی و عربی به انگلیسی
+       ======================================================== */
+
+    function toEnglishDigits(value) {
+
+        return String(value)
+            .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+            .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+
+    }
+
+
+    /* ========================================================
+       تبدیل تاریخ میلادی به تاریخ جلالی
+       ======================================================== */
+
+    function formatJalaliDate(date) {
+
+        const parts = date
+            .toLocaleDateString('fa-IR', {
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit'
+            })
+            .split('/');
+
+        if (parts.length !== 3) {
+            return '';
+        }
+
+        return parts.map(toEnglishDigits).join('/');
+
+    }
+
+
+    /* ========================================================
+       تعیین تاریخ پیش فرض
+
+       تاریخ شروع = 10 روز قبل
+       تاریخ پایان = امروز
+       ======================================================== */
+
+    function setInitialDates() {
+
+        const today = new Date();
+
+        const tenDaysAgo = new Date(today);
+
+        tenDaysAgo.setDate(
+            today.getDate() - 15
+        );
+
+
+        const startDate =
+            formatJalaliDate(tenDaysAgo);
+
+        const endDate =
+            formatJalaliDate(today);
+
+
+        const datePairs = [
+
+            [
+                'petty_cash_start_date',
+                'petty_cash_end_date'
+            ],
+
+            [
+                'daily_worker_start_date',
+                'daily_worker_end_date'
+            ]
+
+        ];
+
+
+        datePairs.forEach(([startId, endId]) => {
+
+            const startInput =
+                document.getElementById(startId);
+
+            const endInput =
+                document.getElementById(endId);
+
+
+            if (startInput) {
+                startInput.value = startDate;
+            }
+
+
+            if (endInput) {
+                endInput.value = endDate;
+            }
+
+        });
+
+    }
+
+
+
+    /* ========================================================
+       فعال کردن تقویم جلالی
+       ======================================================== */
+
+    function initializeDatepickers() {
+
+        const dateInputs = [
+
+            'petty_cash_start_date',
+            'petty_cash_end_date',
+
+            'daily_worker_start_date',
+            'daily_worker_end_date',
+
+        ];
+
+
+        dateInputs.forEach(id => {
+
+            const input =
+                document.getElementById(id);
+
+
+            if (
+                input &&
+                typeof kamaDatepicker === 'function'
+            ) {
+
+                kamaDatepicker(id, {
+
+                    forceSelected: true,
+
+                    buttonsColor: 'blue',
+
+                    forceFarsiDigits: true,
+
+                    markToday: true,
+
+                    markHolidays: true,
+
+                    gotoToday: true,
+
+                    closeAfterSelect: true
+
+                });
+
+            }
+
+        });
+
+    }
+
+
+
+    /* ========================================================
+       ابزار نمایش خطا
+       ======================================================== */
+
+    function showError(target, message) {
+
+        if (!target) return;
+
+        target.innerHTML =
+            `<p class="text-center text-red-500">
+                ${message}
+            </p>`;
+
+    }
+
+
+
+    /* ========================================================
+       دریافت بازه تاریخ
+       ======================================================== */
+
+    function getDateRange(
+        startId,
+        endId,
+        target
+    ) {
+
+        const startInput =
+            document.getElementById(startId);
+
+        const endInput =
+            document.getElementById(endId);
+
+
+        if (!startInput || !endInput) {
+            return null;
+        }
+
+
+        const start =
+            toEnglishDigits(startInput.value);
+
+        const end =
+            toEnglishDigits(endInput.value);
+
+
+        if (!start || !end) {
+
+            showError(
+                target,
+                'لطفاً هر دو تاریخ شروع و پایان را انتخاب کنید.'
+            );
+
+            return null;
+
+        }
+
+
+        if (end < start) {
+
+            showError(
+                target,
+                'تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد.'
+            );
+
+            return null;
+
+        }
+
+
+        return new URLSearchParams({
+
+            start_date: start,
+
+            end_date: end
+
+        });
+
+    }
+
+
+
+    /* ========================================================
+       نمودار تنخواه
+       ======================================================== */
+
+    let pettyCashChart = null;
+
+
+    async function fetchPettyCashChartData() {
+
+        const target =
+            document.getElementById(
+                'petty_cash_chart_container'
+            );
+
+
+        if (!target) return;
+
+
+        const params =
+            getDateRange(
+                'petty_cash_start_date',
+                'petty_cash_end_date',
+                target
+            );
+
+
+        if (!params) return;
+
+
+        target.innerHTML =
+            `<p class="text-indigo-500 text-center">
+                در حال دریافت اطلاعات...
+             </p>`;
+
+
+        try {
+
+            const response =
+                await fetch(
+                    `/api/petty_cash_by_date_range?${params.toString()}`
+                );
+
+
+            if (!response.ok) {
+                throw new Error(
+                    'Network response was not ok'
+                );
+            }
+
+
+            const data =
+                await response.json();
+
+
+            if (
+                !data.labels ||
+                !data.labels.length
+            ) {
+
+                target.innerHTML =
+                    `<p class="text-center text-gray-500">
+                        داده‌ای یافت نشد.
+                     </p>`;
+
+                return;
+
+            }
+
+
+            if (pettyCashChart) {
+                pettyCashChart.destroy();
+            }
+
+
+            target.innerHTML =
+                '<canvas id="pettyCashChart"></canvas>';
+
+
+            const canvas =
+                document.getElementById(
+                    'pettyCashChart'
+                );
+
+
+            pettyCashChart =
+                new Chart(canvas, {
+
+                    type: 'bar',
+
+                    data: {
+
+                        labels: data.labels,
+
+                        datasets: [{
+
+                            label:
+                                'مبلغ هزینه (ریال)',
+
+                            data:
+                                data.amounts,
+
+                            backgroundColor:
+                                'rgba(79,70,229,.7)'
+
+                        }]
+
+                    },
+
+                    options: {
+
+                        responsive: true,
+
+                        maintainAspectRatio: false,
+
+                        onClick: (event, activeElements) => {
+                            if (!activeElements.length) return;
+
+                            const selectedDate = toEnglishDigits(
+                                String(data.labels[activeElements[0].index] || '')
+                            ).trim().replace(/-/g, '/');
+                            if (!selectedDate) return;
+
+                            const reportUrl = new URL(
+                                '/petty_cash_reports',
+                                window.location.origin
+                            );
+                            reportUrl.searchParams.set('start_date', selectedDate);
+                            reportUrl.searchParams.set('end_date', selectedDate);
+                            window.location.assign(reportUrl.toString());
+                        },
+
+                        onHover: (event, activeElements) => {
+                            event.native.target.style.cursor = activeElements.length
+                                ? 'pointer'
+                                : 'default';
+                        }
+
+                    }
+
+                });
+
+        }
+
+        catch (err) {
+
+            console.error(
+                'Petty cash error:',
+                err
+            );
+
+            showError(
+                target,
+                'خطا در دریافت اطلاعات تنخواه.'
+            );
+
+        }
+
+    }
+
+
+
+    /* ========================================================
+       ساخت جدول گزارش
+       ======================================================== */
+
+    function renderTable(
+        target,
+        headers,
+        rows
+    ) {
+
+        if (!target) return;
+
+
+        if (!rows.length) {
+
+            target.innerHTML =
+                `<p class="text-center text-gray-500">
+                    داده‌ای یافت نشد.
+                 </p>`;
+
+            return;
+
+        }
+
+
+        target.innerHTML = `
+
+            <table class="min-w-full text-sm">
+
+                <thead class="bg-gray-50">
+
+                    <tr>
+
+                        ${headers.map(
+                            header =>
+                            `<th class="p-2 text-right">
+                                ${header}
+                             </th>`
+                        ).join('')}
+
+                    </tr>
+
+                </thead>
+
+
+                <tbody>
+
+                    ${rows.join('')}
+
+                </tbody>
+
+            </table>
+
+        `;
+
+    }
+
+
+
+    /* ========================================================
+       گزارش‌های روزمزد و تأسیسات
+       ======================================================== */
+
+    async function fetchReport(
+        startId,
+        endId,
+        targetId,
+        endpoint,
+        headers,
+        fields
+    ) {
+
+        const target =
+            document.getElementById(targetId);
+
+
+        if (!target) return;
+
+
+        const params =
+            getDateRange(
+                startId,
+                endId,
+                target
+            );
+
+
+        if (!params) return;
+
+
+        target.innerHTML =
+            `<p class="text-indigo-500 text-center">
+                در حال دریافت اطلاعات...
+             </p>`;
+
+
+        try {
+
+            const response =
+                await fetch(
+                    `${endpoint}?${params.toString()}`
+                );
+
+
+            if (!response.ok) {
+                throw new Error(
+                    'Network response was not ok'
+                );
+            }
+
+
+            const data =
+                await response.json();
+
+
+            const records =
+                data.records || [];
+
+
+            const rows =
+                records.map(record => {
+
+                    return `
+
+                        <tr class="border-t">
+
+                            ${fields.map(field => `
+
+                                <td class="p-2">
+                                    ${record[field] ?? '---'}
+                                </td>
+
+                            `).join('')}
+
+                        </tr>
+
+                    `;
+
+                });
+
+
+            renderTable(
+                target,
+                headers,
+                rows
+            );
+
+        }
+
+        catch (err) {
+
+            console.error(
+                'Report error:',
+                err
+            );
+
+            showError(
+                target,
+                'خطا در دریافت اطلاعات.'
+            );
+
+        }
+
+    }
+
+
+
+    /* ========================================================
+       تنظیم تاریخ‌ها
+       ======================================================== */
+
+    setInitialDates();
+
+
+
+    /* ========================================================
+       فعال کردن Datepicker و سپس نمایش خودکار اطلاعات
+
+       نکته مهم:
+       ابتدا تاریخ‌ها مقداردهی می‌شوند،
+       سپس Datepicker ساخته می‌شود،
+       سپس گزارش‌ها اجرا می‌شوند.
+       ======================================================== */
+
+    setTimeout(() => {
+
+        initializeDatepickers();
+
+
+        // نمایش خودکار نمودار تنخواه
+        fetchPettyCashChartData();
+
+
+        // نمایش خودکار گزارش روزمزد
+        fetchReport(
+
+            'daily_worker_start_date',
+
+            'daily_worker_end_date',
+
+            'daily_worker_report_container',
+
+            '/api/daily_workers_by_date_range',
+
+            [
+                'تاریخ',
+                'سرپرست',
+                'تعداد',
+                'محل فعالیت'
+            ],
+
+            [
+                'date',
+                'foreman_name',
+                'worker_count',
+                'location'
+            ]
+
+        );
+
+
+
+    }, 100);
+
+
+
+    /* ========================================================
+       دکمه نمایش دستی تنخواه
+       ======================================================== */
+
+    const pettyButton =
+        document.getElementById(
+            'show_petty_cash_chart_btn'
+        );
+
+
+    if (pettyButton) {
+
+        pettyButton.addEventListener(
+            'click',
+            () => {
+
+                fetchPettyCashChartData();
+
+            }
+        );
+
+    }
+
+
+
+    /* ========================================================
+       دکمه نمایش دستی روزمزد
+       ======================================================== */
+
+    const dailyWorkerButton =
+        document.getElementById(
+            'show_daily_worker_report_btn'
+        );
+
+
+    if (dailyWorkerButton) {
+
+        dailyWorkerButton.addEventListener(
+            'click',
+            () => {
+
+                fetchReport(
+
+                    'daily_worker_start_date',
+
+                    'daily_worker_end_date',
+
+                    'daily_worker_report_container',
+
+                    '/api/daily_workers_by_date_range',
+
+                    [
+                        'تاریخ',
+                        'سرپرست',
+                        'تعداد',
+                        'محل فعالیت'
+                    ],
+
+                    [
+                        'date',
+                        'foreman_name',
+                        'worker_count',
+                        'location'
+                    ]
+
+                );
+
+            }
+        );
+
+    }
+
+
+
+
+});
+
+</script>
+
+
+<script>
+(function () {
+
+    const donutCanvas =
+        document.getElementById(
+            'dashboardProjectProgressDonut'
+        );
+
+    const barCanvas =
+        document.getElementById(
+            'dashboardProjectProgressBar'
+        );
+
+
+    if (!donutCanvas || !barCanvas) {
+        return;
+    }
+
+
+    fetch('/api/project_progress_data')
+
+        .then(r => {
+
+            if (!r.ok) {
+                throw new Error(
+                    'HTTP error: ' + r.status
+                );
+            }
+
+            return r.json();
+
+        })
+
+        .then(data => {
+
+            const overall =
+                data.overall || {};
+
+
+            const progress =
+                Number(
+                    overall.progress || 0
+                );
+
+
+            const weight =
+                Number(
+                    overall.weight || 0
+                );
+
+
+            const items =
+                data.items || [];
+
+
+            const progressElement =
+                document.getElementById(
+                    'project-progress-value'
+                );
+
+
+            const weightElement =
+                document.getElementById(
+                    'project-weight-value'
+                );
+
+
+            const itemsElement =
+                document.getElementById(
+                    'project-wbs-items'
+                );
+
+
+            const activeItemsElement =
+                document.getElementById(
+                    'project-active-items'
+                );
+
+
+            if (progressElement) {
+
+                progressElement.textContent =
+                    progress.toFixed(2) + '٪';
+
+            }
+
+
+            if (weightElement) {
+
+                weightElement.textContent =
+                    weight.toFixed(2) + '٪';
+
+            }
+
+
+            if (itemsElement) {
+
+                itemsElement.textContent =
+                    items.length;
+
+            }
+
+
+            if (activeItemsElement) {
+
+                activeItemsElement.textContent =
+                    items.filter(
+                        x =>
+                        Number(
+                            x.coverage_percent || 0
+                        ) > 0
+                    ).length;
+
+            }
+
+
+            /*
+             * نمودار دایره‌ای پیشرفت کل
+             */
+
+            new Chart(
+                donutCanvas,
+                {
+
+                    type: 'doughnut',
+
+                    data: {
+
+                        labels: [
+                            'انجام شده',
+                            'باقیمانده'
+                        ],
+
+                        datasets: [
+
+                            {
+
+                                data: [
+
+                                    progress,
+
+                                    Math.max(
+                                        0,
+                                        100 - progress
+                                    )
+
+                                ],
+                                backgroundColor: [
+                                    '#2196F3',
+                                    '#BBDEFB'
+                                ]
+
+                            }
+
+                        ]
+
+                    },
+
+                    options: {
+
+                        responsive: true,
+
+                        maintainAspectRatio: false,
+
+                        plugins: {
+
+                            legend: {
+
+                                position: 'bottom'
+
+                            }
+
+                        }
+
+                    }
+
+                }
+            );
+
+
+            /*
+             * نمودار گروه‌های اصلی WBS
+             */
+
+            const groups =
+                data.groups || [];
+
+
+            new Chart(
+                barCanvas,
+                {
+
+                    type: 'bar',
+
+                    data: {
+
+                        labels:
+                            groups.map(
+                                g =>
+                                g.code + ' ' + g.name
+                            ),
+
+                        datasets: [
+
+                            {
+
+                                label:
+                                    'درصد تکمیل %',
+
+                                data:
+                                    groups.map(
+                                        g => {
+                                            const groupWeight = Number(g.weight || 0);
+                                            const weightedProgress = Number(g.weighted_progress || 0);
+
+                                            // Convert the chapter's weighted contribution into
+                                            // its weight-adjusted registered coverage percentage.
+                                            return groupWeight > 0
+                                                ? (weightedProgress / groupWeight) * 100
+                                                : 0;
+                                        }
+                                    ),
+                                backgroundColor: '#2196F3',
+                                borderColor: '#1976D2',
+                                borderWidth: 1
+
+                            }
+
+                        ]
+
+                    },
+
+                    options: {
+
+                        responsive: true,
+
+                        maintainAspectRatio: false,
+
+                        scales: {
+
+                            y: {
+
+                                beginAtZero: true,
+
+                                max: 100
+
+                            }
+
+                        },
+
+                        plugins: {
+
+                            title: {
+
+                                display: true,
+
+                                text: 'پوشش ثبت‌شده هر فصل'
+
+                            },
+
+                            legend: {
+
+                                display: false
+
+                            }
+
+                        },
+
+                        onClick: (event, activeElements) => {
+                            if (!activeElements.length) return;
+
+                            const selectedGroup = groups[activeElements[0].index];
+                            if (!selectedGroup || !selectedGroup.code) return;
+
+                            const progressUrl = new URL(
+                                '/project_progress',
+                                window.location.origin
+                            );
+                            progressUrl.searchParams.set('expand', selectedGroup.code);
+                            window.location.assign(progressUrl.toString());
+                        },
+
+                        onHover: (event, activeElements) => {
+                            event.native.target.style.cursor = activeElements.length
+                                ? 'pointer'
+                                : 'default';
+                        }
+
+                    }
+
+                }
+            );
+
+        })
+
+        .catch(err => {
+
+            console.error(
+                'Project progress dashboard error:',
+                err
+            );
+
+        });
+
+})();
+
+</script>
+
+
+{% endblock %}

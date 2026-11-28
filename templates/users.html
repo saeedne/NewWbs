@@ -1,0 +1,279 @@
+{% extends "layout.html" %}
+
+{% block title %}مدیریت کاربران{% endblock %}
+
+{% block head_extra %}
+<style>
+    .modal {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        background: rgba(0, 0, 0, .4);
+        align-items: center;
+        justify-content: center;
+        overflow-y: auto;
+        padding: 16px;
+    }
+    .modal-content {
+        width: 90%;
+        max-width: 600px;
+        max-height: 85vh;
+        overflow-y: auto;
+        padding: 20px;
+        background: #fff;
+        border-radius: 10px;
+        position: relative;
+    }
+    .close-button {
+        float: right;
+        font-size: 28px;
+        cursor: pointer;
+        color: #888;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<header class="text-center mb-6">
+    <h1 class="text-2xl sm:text-3xl font-bold text-gray-800">مدیریت کاربران</h1>
+    <p class="text-gray-500 text-sm">افزودن، ویرایش کاربران و تعیین پروژه و نقش دسترسی</p>
+    {% if can_manage_roles and not initial_setup_stage %}<a href="{{ url_for('roles') }}" class="inline-block mt-3 text-purple-700 hover:underline">مدیریت نقش‌ها و دسترسی‌ها</a>{% endif %}
+</header>
+
+<section>
+    {% if initial_setup_stage == 'password' %}
+    <div class="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-900">برای ادامه، از ردیف حساب <strong>admin</strong> دکمهٔ ویرایش را بزنید و رمز تازه را ذخیره کنید.</div>
+    {% endif %}
+    {% if project_choices and initial_setup_stage != 'password' %}
+    {% if can_permission('users.create') %}
+    <div class="bg-gray-50 p-4 rounded-lg shadow-inner mb-6">
+        <h2 class="text-xl font-bold text-gray-800 mb-3">افزودن کاربر جدید</h2>
+        <p class="text-sm text-gray-600 mb-3">برای هر کاربر پروژه و نقش‌های دسترسی را انتخاب کنید. فقط حساب admin دسترسی سراسری دارد.</p>
+        <form action="/add_user" method="post" class="space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <label for="new_user_username" class="block text-sm">نام کاربری
+                    <input type="text" id="new_user_username" name="username" autocomplete="username" required class="mt-1 w-full p-2 rounded-md border border-gray-300 text-sm">
+                </label>
+                <label for="new_user_name" class="block text-sm">نام و نام خانوادگی
+                    <input type="text" id="new_user_name" name="name" required class="mt-1 w-full p-2 rounded-md border border-gray-300 text-sm">
+                </label>
+                <div class="block text-sm">
+                    <label for="new_user_password">رمز عبور</label>
+                    <span class="relative mt-1 block">
+                        <input type="password" id="new_user_password" name="password" autocomplete="new-password" required class="w-full p-2 pl-10 rounded-md border border-gray-300 text-sm">
+                        <button type="button" class="password-visibility-toggle absolute left-2 top-1/2 -translate-y-1/2 p-1 text-gray-500 hover:text-indigo-700" data-password-target="new_user_password" aria-label="نمایش رمز عبور" aria-pressed="false" title="نمایش رمز عبور">
+                            <svg data-eye-open xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="w-5 h-5"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.577 3.01 9.964 7.822a1.012 1.012 0 010 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.577-3.01-9.964-7.822z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                            <svg data-eye-closed xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="w-5 h-5 hidden"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.585 10.587a2 2 0 002.828 2.828M9.88 5.09A10.7 10.7 0 0112 4.875c4.64 0 8.58 3.01 9.964 7.822a1 1 0 01-.015.63 10.7 10.7 0 01-3.12 4.47M6.228 6.228A10.7 10.7 0 002.036 11.68a1 1 0 000 .64 10.7 10.7 0 0015.736 5.452"/></svg>
+                        </button>
+                    </span>
+                </div>
+            </div>
+            <div class="rounded border p-3">
+                <p class="text-sm font-semibold mb-2">پروژه‌های کاربر</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {% for project in project_choices %}
+                    <label class="flex gap-2 items-center text-sm"><input type="checkbox" name="project_ids" value="{{ project.id }}" {% if project.id == session.get('active_project_id') %}checked{% endif %}><span>{{ project.name }}</span></label>
+                    {% endfor %}
+                </div>
+            </div>
+            {% if can_assign_roles %}
+            <div class="rounded border p-3">
+                <p class="text-sm font-semibold mb-2">نقش‌های دسترسی (امکان انتخاب چند نقش)</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {% for role_item in available_roles %}
+                    <label class="flex gap-2 items-center text-sm"><input type="checkbox" name="role_ids" value="{{ role_item.id }}"><span>{{ role_item.name }}</span></label>
+                    {% else %}<span class="text-sm text-gray-500">هنوز نقشی ساخته نشده است.</span>{% endfor %}
+                </div>
+            </div>
+            {% endif %}
+            <button type="submit" class="w-full bg-blue-600 text-white font-semibold py-2 rounded-lg hover:bg-blue-700 text-sm">افزودن کاربر</button>
+        </form>
+    </div>
+    {% endif %}
+    {% elif initial_setup_stage != 'password' %}
+    <div class="bg-amber-50 text-amber-800 p-4 rounded-lg">برای افزودن کاربران، ابتدا پروژه را در صفحهٔ قراردادهای اصلی ثبت کنید.</div>
+    {% endif %}
+
+    <div class="bg-white rounded-xl overflow-hidden shadow-2xl border border-gray-200">
+        <div class="overflow-x-auto">
+            <table class="min-w-full">
+                <thead class="bg-gray-50"><tr>
+                    <th class="px-6 py-3 text-right text-sm text-gray-500">نام</th>
+                    <th class="px-6 py-3 text-right text-sm text-gray-500">نام کاربری</th>
+                    <th class="px-6 py-3 text-right text-sm text-gray-500">نقش‌های دسترسی</th>
+                    <th class="px-6 py-3 text-right text-sm text-gray-500">عملیات</th>
+                </tr></thead>
+                <tbody class="bg-white divide-y divide-gray-200">
+                    {% for user in users %}
+                    {% if session['user']['username'] == 'admin' or user.username != 'admin' %}
+                    <tr class="hover:bg-gray-100" data-username="{{ user.username }}">
+                        <td class="px-6 py-4 text-sm font-medium text-gray-900">{{ user.name }}</td>
+                        <td class="px-6 py-4 text-sm text-gray-500">{{ user.username }}</td>
+                        <td class="px-6 py-4 text-sm">{% if user.username == 'admin' %}مدیر سیستم — همهٔ دسترسی‌ها{% else %}{{ user.acl_role_names|join('، ') if user.acl_role_names else 'بدون نقش' }}{% endif %}</td>
+                        <td class="px-6 py-4 text-sm flex gap-3">
+                            {% if initial_setup_stage != 'password' and can_permission('users.logs.view') %}
+                            <button onclick="showUserLogModal('{{ user.username }}')" class="text-blue-600 hover:text-blue-900">گزارش</button>
+                            {% endif %}
+                            {% if can_permission('users.edit') and (initial_setup_stage != 'password' or user.username == 'admin') %}
+                            <button type="button" class="edit-user-button text-indigo-600 hover:text-indigo-900"
+                                    data-username="{{ user.username }}" data-name="{{ user.name }}"
+                                    data-project-ids="{{ user.project_ids|join(',') }}"
+                                    data-role-ids="{{ user.role_ids|join(',') }}">ویرایش</button>
+                            {% endif %}
+                            {% if initial_setup_stage != 'password' and user.username != 'admin' and can_permission('users.delete') %}
+                            <form action="/delete_user" method="post" onsubmit="return confirm('آیا از حذف کاربر {{ user.name }} مطمئن هستید؟');">
+                                <input type="hidden" name="username" value="{{ user.username }}">
+                                <button type="submit" class="text-red-600 hover:text-red-900">حذف</button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endif %}
+                    {% else %}
+                    <tr><td colspan="4" class="px-6 py-5 text-center text-gray-500">کاربری ثبت نشده است.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<div id="editModal" class="modal"><div class="modal-content">
+    <span class="close-button" onclick="closeModal('editModal')">&times;</span>
+    <h2 id="edit-modal-title" class="text-xl font-bold mb-4">ویرایش کاربر</h2>
+    <form id="edit-user-form" action="/edit_user" method="post" class="space-y-3">
+        <input type="hidden" name="username" id="edit_username">
+        <input type="text" id="display_username" disabled class="w-full p-2 border rounded bg-gray-100">
+        <div id="edit-name-field"><input type="text" id="edit_name" name="name" required class="w-full p-2 border rounded" placeholder="نام"></div>
+        <div>
+            <label id="edit-password-label" for="edit_password" class="sr-only">رمز عبور جدید</label>
+            <div class="relative">
+                <input type="password" id="edit_password" name="password" autocomplete="new-password" class="w-full p-2 pl-10 border rounded" placeholder="رمز عبور جدید (اختیاری)">
+                <button type="button" class="password-visibility-toggle absolute left-2 top-1/2 -translate-y-1/2 p-1 text-gray-500 hover:text-indigo-700" data-password-target="edit_password" aria-label="نمایش رمز عبور" aria-pressed="false" title="نمایش رمز عبور">
+                    <svg data-eye-open xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="w-5 h-5"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.577 3.01 9.964 7.822a1.012 1.012 0 010 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.577-3.01-9.964-7.822z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    <svg data-eye-closed xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="w-5 h-5 hidden"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.585 10.587a2 2 0 002.828 2.828M9.88 5.09A10.7 10.7 0 0112 4.875c4.64 0 8.58 3.01 9.964 7.822a1 1 0 01-.015.63 10.7 10.7 0 01-3.12 4.47M6.228 6.228A10.7 10.7 0 002.036 11.68a1 1 0 000 .64 10.7 10.7 0 0015.736 5.452"/></svg>
+                </button>
+            </div>
+        </div>
+        <div id="admin-password-confirm-field" hidden>
+            <label for="edit_confirm_password" class="sr-only">تکرار رمز عبور جدید مدیر</label>
+            <div class="relative">
+                <input type="password" id="edit_confirm_password" name="confirm_password" autocomplete="new-password" class="w-full p-2 pl-10 border rounded" placeholder="تکرار رمز عبور جدید مدیر">
+                <button type="button" class="password-visibility-toggle absolute left-2 top-1/2 -translate-y-1/2 p-1 text-gray-500 hover:text-indigo-700" data-password-target="edit_confirm_password" aria-label="نمایش تکرار رمز عبور" aria-pressed="false" title="نمایش رمز عبور">
+                    <svg data-eye-open xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="w-5 h-5"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.577 3.01 9.964 7.822a1.012 1.012 0 010 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.577-3.01-9.964-7.822z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    <svg data-eye-closed xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor" class="w-5 h-5 hidden"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.585 10.587a2 2 0 002.828 2.828M9.88 5.09A10.7 10.7 0 0112 4.875c4.64 0 8.58 3.01 9.964 7.822a1 1 0 01-.015.63 10.7 10.7 0 01-3.12 4.47M6.228 6.228A10.7 10.7 0 002.036 11.68a1 1 0 000 .64 10.7 10.7 0 0015.736 5.452"/></svg>
+                </button>
+            </div>
+        </div>
+        <div id="edit-project-assignment" class="rounded border p-3">
+            <p class="text-sm font-semibold mb-2">پروژه‌های کاربر</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {% for project in project_choices %}
+                <label class="flex gap-2 items-center text-sm"><input type="checkbox" name="project_ids" value="{{ project.id }}"><span>{{ project.name }}</span></label>
+                {% endfor %}
+            </div>
+        </div>
+        {% if can_assign_roles %}
+        <div id="edit-role-assignment" class="rounded border p-3">
+            <p class="text-sm font-semibold mb-2">نقش‌های دسترسی (امکان انتخاب چند نقش)</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {% for role_item in available_roles %}
+                <label class="flex gap-2 items-center text-sm"><input type="checkbox" name="role_ids" value="{{ role_item.id }}"><span>{{ role_item.name }}</span></label>
+                {% else %}<span class="text-sm text-gray-500">هنوز نقشی ساخته نشده است.</span>{% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        <div class="flex justify-end gap-3"><button class="bg-green-600 text-white py-2 px-4 rounded">ذخیره</button><button type="button" onclick="closeModal('editModal')" class="bg-gray-400 text-white py-2 px-4 rounded">انصراف</button></div>
+    </form>
+</div></div>
+
+<div id="userLogModal" class="modal"><div class="modal-content">
+    <span class="close-button" onclick="closeModal('userLogModal')">&times;</span>
+    <h2 class="text-xl font-bold mb-4">گزارش فعالیت‌ها</h2>
+    <div id="user-log-content"></div>
+    <div class="flex justify-end mt-4"><button onclick="closeModal('userLogModal')" class="bg-gray-400 text-white py-2 px-4 rounded">بستن</button></div>
+</div></div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+function showModal(id) { document.getElementById(id).style.display = 'flex'; }
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+document.querySelectorAll('.password-visibility-toggle').forEach(button => {
+    button.addEventListener('click', () => {
+        const input = document.getElementById(button.dataset.passwordTarget);
+        const showPassword = input.type === 'password';
+        input.type = showPassword ? 'text' : 'password';
+        button.setAttribute('aria-pressed', String(showPassword));
+        button.setAttribute('aria-label', showPassword ? 'مخفی‌کردن رمز عبور' : 'نمایش رمز عبور');
+        button.title = showPassword ? 'مخفی‌کردن رمز عبور' : 'نمایش رمز عبور';
+        button.querySelector('[data-eye-open]').classList.toggle('hidden', showPassword);
+        button.querySelector('[data-eye-closed]').classList.toggle('hidden', !showPassword);
+    });
+});
+function showEditModal(username, name, projectIds, roleIds) {
+    const isAdmin = username === 'admin';
+    document.getElementById('edit_username').value = username;
+    document.getElementById('display_username').value = username;
+    document.getElementById('edit_name').value = name;
+    document.getElementById('edit_password').value = '';
+    document.getElementById('edit_confirm_password').value = '';
+    document.querySelectorAll('.password-visibility-toggle').forEach(button => {
+        const input = document.getElementById(button.dataset.passwordTarget);
+        input.type = 'password';
+        button.setAttribute('aria-pressed', 'false');
+        button.setAttribute('aria-label', 'نمایش رمز عبور');
+        button.title = 'نمایش رمز عبور';
+        button.querySelector('[data-eye-open]').classList.remove('hidden');
+        button.querySelector('[data-eye-closed]').classList.add('hidden');
+    });
+    document.getElementById('edit-modal-title').textContent = isAdmin ? 'تغییر رمز مدیر اصلی' : 'ویرایش کاربر';
+    document.getElementById('edit-name-field').hidden = isAdmin;
+    document.getElementById('edit_name').disabled = isAdmin;
+    document.getElementById('edit-project-assignment').hidden = isAdmin;
+    const roleAssignment = document.getElementById('edit-role-assignment');
+    if (roleAssignment) roleAssignment.hidden = isAdmin;
+    document.getElementById('admin-password-confirm-field').hidden = !isAdmin;
+    document.getElementById('edit_password').required = isAdmin;
+    document.getElementById('edit_password').placeholder = isAdmin ? 'رمز جدید مدیر' : 'رمز عبور جدید (اختیاری)';
+    document.getElementById('edit_confirm_password').required = isAdmin;
+    const projectSet = new Set(projectIds);
+    document.querySelectorAll('#edit-project-assignment input[name="project_ids"]').forEach(box => {
+        box.checked = projectSet.has(box.value);
+    });
+    const roleSet = new Set(roleIds.map(String));
+    document.querySelectorAll('#editModal input[name="role_ids"]').forEach(box => {
+        box.checked = roleSet.has(box.value);
+    });
+    showModal('editModal');
+}
+document.querySelectorAll('.edit-user-button').forEach(button => {
+    button.addEventListener('click', () => showEditModal(
+        button.dataset.username, button.dataset.name,
+        (button.dataset.projectIds || '').split(',').filter(Boolean),
+        (button.dataset.roleIds || '').split(',').filter(Boolean)
+    ));
+});
+async function showUserLogModal(username) {
+    const content = document.getElementById('user-log-content');
+    content.textContent = 'در حال بارگذاری…';
+    const response = await fetch(`/get_user_logs/${encodeURIComponent(username)}`);
+    if (!response.ok) { content.textContent = 'امکان دریافت گزارش وجود ندارد.'; showModal('userLogModal'); return; }
+    const logs = await response.json();
+    if (!logs.length) { content.textContent = 'گزارشی یافت نشد.'; showModal('userLogModal'); return; }
+    content.innerHTML = `<table class="w-full text-sm"><thead><tr><th class="text-right">زمان</th><th class="text-right">عملیات</th><th class="text-right">جزئیات</th></tr></thead><tbody>${logs.map(log => `<tr class="border-t"><td class="py-2">${log.timestamp_fa}</td><td>${log.action}</td><td>${log.details || '---'}</td></tr>`).join('')}</tbody></table>`;
+    showModal('userLogModal');
+}
+window.addEventListener('click', event => document.querySelectorAll('.modal').forEach(modal => { if (event.target === modal) closeModal(modal.id); }));
+document.getElementById('edit-user-form').addEventListener('submit', event => {
+    if (document.getElementById('edit_username').value !== 'admin') return;
+    const password = document.getElementById('edit_password').value;
+    const confirmation = document.getElementById('edit_confirm_password').value;
+    if (!password || password !== confirmation) {
+        event.preventDefault();
+        alert('رمز جدید مدیر را یکسان و به‌درستی در هر دو فیلد وارد کنید.');
+    }
+});
+</script>
+{% endblock %}

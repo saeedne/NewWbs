@@ -1,0 +1,25 @@
+# Local secrets and credentials
+.flask_secret_key
+.env
+.env.*
+!.env.example
+
+# Databases and user data
+*.db
+*.sqlite
+*.sqlite3
+project_databases/
+project_uploads/
+uploads/
+static/uploads/
+project_exports/
+
+# Runtime logs and temporary files
+*.log
+tmp/
+__pycache__/
+*.py[cod]
+
+# Local Python environments
+.venv/
+venv/
